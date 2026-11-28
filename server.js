@@ -809,7 +809,7 @@ app.get('/api/dashboard-delta/:roomId', rateLimit(300), async (req, res) => {
 });
 
 // ── جسر تشغيل نقطة البيع عن بُعد (الهاتف السحابي) — يمرّر طلب REST إلى الحاسوب عبر الغرفة
-app.post('/api/relay/:roomId', rateLimit(120), async (req, res) => {
+app.post('/api/relay/:roomId', rateLimit(600), async (req, res) => {
   const room = getRoom(req.params.roomId);
   if (!posConnected(room))
     return res.status(503).json({ error: 'POS غير متصل حالياً' });
