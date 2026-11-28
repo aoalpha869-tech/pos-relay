@@ -321,6 +321,20 @@ body {
 /* ── Last update ── */
 .last-update { font-size: 11px; color: var(--text-3); text-align: center; padding: 10px 0 0; }
 
+/* ── Cloud Quota Banner ── */
+.quota-shell { max-width: 560px; margin: 10px auto 0; padding: 0 14px; display: none; }
+.quota-shell.show { display: block; }
+.quota-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 10px 14px; box-shadow: var(--shadow-sm); font-size: 12px;
+}
+.quota-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 700; }
+.quota-track { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+.quota-bar-in { height: 100%; border-radius: 99px; transition: width .4s ease; background: var(--success); }
+.quota-bar-in.warn { background: var(--warn); }
+.quota-bar-in.crit { background: var(--danger); }
+.quota-sub { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 5px; flex-wrap: wrap; gap: 4px; }
+
 @keyframes fadeUp {
   from { opacity:0; transform:translateY(8px); }
   to   { opacity:1; transform:translateY(0); }
@@ -345,6 +359,21 @@ body {
 </div>
 
 <!-- ──��� Page: الرئيسية ─── -->
+<!-- ─── شريط استهلاك الباقة الشهرية والاشتراك ─── -->
+<div class="quota-shell" id="quotaShell">
+  <div class="quota-card">
+    <div class="quota-top">
+      <span id="quotaPlanTxt">☁️ الباقة السحابية</span>
+      <span id="quotaNumsTxt" dir="ltr">— / 200 MB</span>
+    </div>
+    <div class="quota-track"><div class="quota-bar-in" id="quotaBarFill" style="width:0%"></div></div>
+    <div class="quota-sub">
+      <span id="quotaExpTxt">—</span>
+      <span id="quotaPctTxt">0%</span>
+    </div>
+  </div>
+</div>
+
 <div class="page active" id="page-home">
   <div class="section-title">📦 ملخص اليوم</div>
   <div class="stats-grid" id="home-today">
@@ -592,6 +621,73 @@ body {
   // "عميل/سيرفر"، وتحتوي كل الجداول: منتجات، عملاء، موردين، مبيعات ومشتريات
   // كاملة، مرتجعات (بالباركود أيضاً)، طلبيات، حجوزات، سجل المخزون، الفئات،
   // الباقات، المستخدمين، الإعدادات الكاملة (بلا حاجة لأي تحديث فـ البرنامج نفسه)
+  function _parseSubFromHeaders(headers, jsonSub) {
+    if (jsonSub && jsonSub.quota_mb != null) return jsonSub;
+    if (!headers) return null;
+    const lim = Number(headers.get('X-Quota-Limit'));
+    if (!lim) return null;
+    const used = Number(headers.get('X-Quota-Used') || 0);
+    const mb = 1024 * 1024;
+    return {
+      status:         headers.get('X-Sub-Status') || 'active',
+      code:           headers.get('X-Sub-Code') || 'active',
+      plan_type:      headers.get('X-Sub-Plan') === 'trial_7d' ? 'trial_7d' : 'monthly',
+      quota_mb:       Math.round(lim / mb),
+      used_mb:        Math.round((used / mb) * 100) / 100,
+      pct:            Number(headers.get('X-Quota-Pct') || 0),
+      expires_at:     headers.get('X-Sub-Expires') || '',
+      cycle_reset_at: headers.get('X-Sub-Reset') || '',
+      days_left:      Number(headers.get('X-Sub-Days-Left') || 0)
+    };
+  }
+
+  function renderQuotaBanner(sub) {
+    const shell = document.getElementById('quotaShell');
+    if (!shell || !sub) return;
+    shell.classList.add('show');
+    const st = sub.status || 'active';
+    const pct = Math.min(100, Number(sub.pct || 0));
+    const qMb = Number(sub.quota_mb || 200);
+    const uMb = Number(sub.used_mb || 0).toFixed(1);
+    const expStr = sub.expires_at ? String(sub.expires_at).slice(0, 10) : '—';
+
+    const labels = {
+      active:         sub.plan_type === 'trial_7d' ? '🔵 تجربة أسبوع' : '🟢 الباقة السحابية مفعّلة',
+      locked:         '🔒 الاشتراك السحابي مقفل',
+      suspended:      '⏸️ الاشتراك موقوف مؤقتاً',
+      expired:        '⌛ انتهى الاشتراك السحابي',
+      quota_exceeded: '📊 نفدت باقة الشهر'
+    };
+    document.getElementById('quotaPlanTxt').textContent = labels[st] || '☁️ الباقة السحابية';
+    document.getElementById('quotaNumsTxt').textContent = `${uMb} / ${qMb} MB`;
+    document.getElementById('quotaPctTxt').textContent  = `${pct}% مستهلك`;
+
+    let expLine = st === 'locked'
+      ? 'تواصل مع الإدارة لتفعيل الاشتراك'
+      : `ينتهي الاشتراك: ${expStr} (متبقي ${sub.days_left || 0} يوم)`;
+    if (st === 'active' && sub.cycle_reset_at && sub.expires_at && sub.cycle_reset_at.slice(0,10) < expStr) {
+      expLine += ` · تجديد الباقة: ${sub.cycle_reset_at.slice(0,10)}`;
+    }
+    document.getElementById('quotaExpTxt').textContent = expLine;
+
+    const fill = document.getElementById('quotaBarFill');
+    fill.style.width = pct + '%';
+    fill.className = 'quota-bar-in' + (pct >= 90 || st === 'quota_exceeded' ? ' crit' : pct >= 70 ? ' warn' : '');
+  }
+
+  function renderSubBlocked(msg, code) {
+    const icon = code === 'quota_exceeded' ? '📊' : (code === 'sub_expired' ? '⌛' : '🔒');
+    const hint = code === 'quota_exceeded'
+      ? 'تم استهلاك كامل الباقة الشهرية المشتركة بين التطبيق ولوحة المتابعة.'
+      : 'يرجى التواصل مع مسؤول النظام لتفعيل أو تجديد الاشتراك السحابي.';
+    ['home-today','home-month','home-lowstock','inv-stats','inv-list','cash-balance',
+     'cash-stats','cash-history','reports-content','debts-total','debts-list'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<div class="error-state"><div class="es-icon">${icon}</div>
+        <p>${esc(msg || 'الاشتراك السحابي غير متاح')}</p><p class="es-hint">${esc(hint)}</p></div>`;
+    });
+  }
+
   window.downloadBackup = async () => {
     const btn = document.getElementById('btnBackup');
     if (btn.classList.contains('loading')) return; // طلب شغّال بالفعل
@@ -603,9 +699,12 @@ body {
         body: JSON.stringify({ method: 'GET', path: '/api/data' }),
         signal: AbortSignal.timeout(130000)
       });
+      const subHdr = _parseSubFromHeaders(res.headers, null);
+      if (subHdr) renderQuotaBanner(subHdr);
       const text = await res.text();
       let data;
       try { data = JSON.parse(text); } catch (e) { data = null; }
+      if (data && data.subscription) renderQuotaBanner(data.subscription);
       if (!res.ok) {
         alert((data && data.error) || `تعذّر جلب النسخة الاحتياطية (HTTP ${res.status})`);
         return;
@@ -637,10 +736,23 @@ body {
     try {
       const res = await fetch(`/api/dashboard-full/${roomId}?token=${encodeURIComponent(dashToken)}`, { signal: AbortSignal.timeout(50000) });
 
+      if (res.status === 402) {
+        const errData = await res.json().catch(() => ({}));
+        const subInfo = _parseSubFromHeaders(res.headers, errData.subscription);
+        if (subInfo) renderQuotaBanner(subInfo);
+        const pillMsg = errData.code === 'quota_exceeded' ? '📊 نفدت الباقة' : (errData.code === 'sub_expired' ? '⌛ انتهى الاشتراك' : '🔒 الاشتراك مقفل');
+        setConn('error', pillMsg);
+        _data = null;
+        renderSubBlocked(errData.error, errData.code);
+        if (_retryTimer) clearTimeout(_retryTimer);
+        _retryTimer = setTimeout(() => { _retryTimer = null; loadAll(true); }, 60000);
+        return;
+      }
+
       // 503 = POS مقطوع أو الـ server استيقظ للتو
       if (res.status === 503) {
-        const errData = await res.json().catch(() => ({}));
-        const is503 = true;
+        const subHdr = _parseSubFromHeaders(res.headers, null);
+        if (subHdr) renderQuotaBanner(subHdr);
         const retryIn = RETRY_DELAYS[Math.min(_retryCount, RETRY_DELAYS.length-1)];
         setConn('error', `📡 POS غير متصل — إعادة ${_retryCount+1}`);
         // إذا عندنا بيانات سابقة، لا تمسح الشاشة
@@ -650,6 +762,8 @@ body {
       }
 
       if (!res.ok) throw new Error('HTTP ' + res.status);
+      const subHdr = _parseSubFromHeaders(res.headers, null);
+      if (subHdr) renderQuotaBanner(subHdr);
       const d = await res.json();
       if (d.error) throw new Error(d.error);
       _data = d;
@@ -814,6 +928,16 @@ body {
       const url = `/api/dashboard-delta/${roomId}?token=${encodeURIComponent(dashToken)}` +
                   `&since=${_meta.seq}&epoch=${encodeURIComponent(_meta.epoch || '')}&limit=2000` + (force && page === 0 ? '&force=1' : '');
       const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(45000) });
+      const subHdr = _parseSubFromHeaders(res.headers, null);
+      if (subHdr) renderQuotaBanner(subHdr);
+      if (res.status === 402) {
+        const errData = await res.json().catch(() => ({}));
+        const subInfo = _parseSubFromHeaders(res.headers, errData.subscription);
+        if (subInfo) renderQuotaBanner(subInfo);
+        const e = new Error(errData.error || 'الاشتراك السحابي غير مفعّل');
+        e.kind = 'sub'; e.code = errData.code || 'sub_locked';
+        throw e;
+      }
       if (res.status === 503) { const e = new Error('offline'); e.kind = 'offline'; throw e; }
       if (res.status === 202) { const e = new Error('pending'); e.kind = 'pending'; throw e; }
       if (res.status === 504) { const e = new Error('timeout'); e.kind = 'timeout'; throw e; }
@@ -846,6 +970,14 @@ body {
       if (_lastOnline) setConn('connected', '✅ ' + nowTime());
       else setConn('error', '📴 المحل غير متصل · بيانات من ' + fmtSyncTime(_meta.lastSync));
     } catch (e) {
+      if (e.kind === 'sub') {
+        const pillMsg = e.code === 'quota_exceeded' ? '📊 نفدت الباقة' : (e.code === 'sub_expired' ? '⌛ انتهى الاشتراك' : '🔒 الاشتراك مقفل');
+        setConn('error', pillMsg);
+        _data = null;
+        renderSubBlocked(e.message, e.code);
+        if (!_retryTimer) _retryTimer = setTimeout(() => { _retryTimer = null; loadAll(true); }, 60000);
+        return;
+      }
       // برنامج المحل قديم (لا يعرف طلب المزامنة) ولم ننجح معه مرة من قبل → نعود للتحميل الكامل القديم
       if (e.kind === 'timeout' && !_meta.deltaOk) {
         _legacy = true; _syncing = false;

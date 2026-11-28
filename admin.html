@@ -500,6 +500,36 @@ tr.revoked-row td { opacity: 0.45; }
 .modal-loading { text-align:center; color:#64748b; padding: 30px 0; font-size: 14px; }
 .modal-error   { text-align:center; color:#f87171; padding: 20px 0; font-size: 14px; }
 .snap-time { font-size:11px; color:#475569; margin-top:14px; text-align:center; }
+
+/* ── Cloud Subscriptions & Quota ─────────────────────────── */
+.sub-badge { display:inline-block; padding:3px 9px; border-radius:20px; font-size:11px; font-weight:700; white-space:nowrap; }
+.sub-locked    { background:#334155; color:#cbd5e1; }
+.sub-active    { background:#064e3b; color:#34d399; }
+.sub-trial     { background:#1e3a5f; color:#93c5fd; }
+.sub-suspended { background:#451a03; color:#fbbf24; }
+.sub-expired   { background:#3b1f1f; color:#f87171; }
+.sub-exhausted { background:#4c1d95; color:#f472b6; }
+.quota-wrap { min-width:135px; }
+.quota-txt  { font-size:11px; font-weight:700; display:flex; justify-content:space-between; gap:6px; margin-bottom:4px; }
+.quota-bar  { height:6px; background:#0f172a; border-radius:99px; overflow:hidden; border:1px solid #334155; }
+.quota-fill { height:100%; border-radius:99px; transition:width .3s; background:#22c55e; }
+.quota-fill.warn { background:#f59e0b; }
+.quota-fill.crit { background:#ef4444; }
+.quick-grid { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 14px; }
+.qbtn {
+  background:#0f172a; border:1px solid #334155; border-radius:8px; padding:8px 12px;
+  color:#e2e8f0; font-size:12px; font-weight:700; cursor:pointer; transition:all .15s;
+}
+.qbtn:hover { border-color:#6366f1; color:#fff; }
+.qbtn.selected { background:#4f46e5; border-color:#6366f1; color:#fff; }
+.qbtn.trial-btn.selected { background:#0284c7; border-color:#38bdf8; }
+.sub-summary-pills { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:12px; }
+.sub-pill { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:4px 10px; color:#94a3b8; }
+.sub-pill b { color:#f1f5f9; }
+.btn-manage { background:#4f46e5; border:none; border-radius:6px; padding:5px 10px; color:#fff; font-size:11px; font-weight:700; cursor:pointer; }
+.btn-manage:hover { background:#4338ca; }
+.btn-amber { background:#78350f; border:none; border-radius:6px; padding:5px 9px; color:#fcd34d; font-size:11px; cursor:pointer; }
+.btn-amber:hover { background:#92400e; }
 </style>
 </head>
 <body>
@@ -617,11 +647,16 @@ tr.revoked-row td { opacity: 0.45; }
       </div>
     </div>
 
-    <!-- الغرف المفتوحة (Rooms) -->
+    <!-- الغرف المفتوحة واشتراكات السحابة (Rooms & Cloud Quota) -->
     <div class="table-section" style="margin-top:24px">
-      <div class="table-header">
-        <div class="section-title" style="margin:0">🔌 الغرف المفتوحة (Rooms)</div>
-        <div style="display:flex;gap:10px;align-items:center">
+      <div class="table-header" style="flex-wrap:wrap;gap:12px">
+        <div>
+          <div class="section-title" style="margin:0 0 6px">☁️ اشتراكات الاتصال السحابي والباقات (200 MB)</div>
+          <div class="sub-summary-pills" id="roomsSummary"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input class="search-input" id="roomSearchInput" placeholder="🔍 بحث بالاسم أو Room ID..." oninput="renderRoomsTable()" style="width:200px">
+          <button class="create-btn" style="padding:8px 14px;font-size:12px" onclick="openSubModal('')">➕ تفعيل غرفة يدوياً</button>
           <button class="refresh-btn" onclick="loadRooms()">↻ تحديث</button>
         </div>
       </div>
@@ -630,21 +665,83 @@ tr.revoked-row td { opacity: 0.45; }
           <thead>
             <tr>
               <th>العميل / الملاحظة</th>
-              <th>Room ID</th>
-              <th>Token</th>
-              <th>الحالة</th>
-              <th>آخر ظهور</th>
-              <th>عدد الهواتف</th>
-              <th>إجراءات</th>
+              <th>الغرفة & التوكن</th>
+              <th>حالة المحل</th>
+              <th>الاشتراك السحابي</th>
+              <th>الاستهلاك الشهري</th>
+              <th>إجراءات مباشرة</th>
             </tr>
           </thead>
           <tbody id="roomsBody">
-            <tr class="empty-row"><td colspan="7">جاري التحميل...</td></tr>
+            <tr class="empty-row"><td colspan="6">جاري التحميل...</td></tr>
           </tbody>
         </table>
       </div>
     </div>
 
+  </div>
+</div>
+
+<!-- ── Cloud Subscription Control Modal ── -->
+<div class="modal-overlay" id="subModal">
+  <div class="modal-box" style="max-width:540px">
+    <button class="modal-close" onclick="closeSubModal()">✕</button>
+    <div class="modal-title">☁️ إدارة اشتراك الاتصال السحابي</div>
+    <div class="modal-key" id="subModalSubtitle">تحكم مباشر — التطبيق + لوحة المتابعة</div>
+
+    <div class="field-group" style="margin-bottom:12px">
+      <div class="field-label">معرّف الغرفة (Room ID)</div>
+      <input class="field-input" id="subRoomIdInput" dir="ltr" placeholder="أدخل Room ID" style="font-family:monospace;font-size:12px">
+    </div>
+
+    <div class="field-group" style="margin-bottom:12px">
+      <div class="field-label">اسم العميل / المحل (اختياري)</div>
+      <input class="field-input" id="subNoteInput" placeholder="مثال: سوبرماركت النور">
+    </div>
+
+    <div id="subCurrentInfo" style="display:none;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:12px;line-height:1.8"></div>
+
+    <div class="field-label">اختر الباقة / المدة (تبدأ من تاريخ التفعيل):</div>
+    <div class="quick-grid" id="subPresets">
+      <button type="button" class="qbtn trial-btn" data-plan="trial_7d" data-months="0" onclick="selectSubPreset(this)">⏱️ تجربة أسبوع (7 أيام)</button>
+      <button type="button" class="qbtn selected" data-plan="monthly" data-months="1" onclick="selectSubPreset(this)">1 شهر</button>
+      <button type="button" class="qbtn" data-plan="monthly" data-months="2" onclick="selectSubPreset(this)">2 أشهر</button>
+      <button type="button" class="qbtn" data-plan="monthly" data-months="3" onclick="selectSubPreset(this)">3 أشهر</button>
+      <button type="button" class="qbtn" data-plan="monthly" data-months="4" onclick="selectSubPreset(this)">4 أشهر</button>
+      <button type="button" class="qbtn" data-plan="monthly" data-months="6" onclick="selectSubPreset(this)">6 أشهر</button>
+      <button type="button" class="qbtn" data-plan="monthly" data-months="12" onclick="selectSubPreset(this)">سنة (12 شهر)</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+      <div class="field-group">
+        <div class="field-label">عدد الأشهر (عند اختيار شهري)</div>
+        <input class="field-input" id="subMonthsInput" type="number" min="1" max="60" value="1" style="min-width:0">
+      </div>
+      <div class="field-group">
+        <div class="field-label">الحد الشهري (MB) — افتراضي 200</div>
+        <input class="field-input" id="subQuotaInput" type="number" min="1" max="100000" value="200" style="min-width:0">
+      </div>
+    </div>
+
+    <div class="field-group" id="subModeGroup" style="margin-bottom:16px;display:none">
+      <div class="field-label">طريقة التطبيق</div>
+      <select class="field-select" id="subModeSelect">
+        <option value="fresh">بدء دورة جديدة من الآن (تصفير استهلاك هذا الشهر)</option>
+        <option value="extend">تمديد فوق الاشتراك الحالي (إضافة أشهر على تاريخ الانتهاء)</option>
+      </select>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="create-btn" style="flex:1" onclick="submitSubActivate()">✅ تفعيل / حفظ الاشتراك</button>
+    </div>
+
+    <div id="subExistingActions" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid #334155;gap:8px;flex-wrap:wrap">
+      <button class="btn-reset" style="padding:7px 12px;font-size:12px" onclick="runSubActionFromModal('reset_quota')">🔄 تصفير استهلاك الشهر (0 MB)</button>
+      <button class="btn-amber" style="padding:7px 12px;font-size:12px" id="subSuspendBtn" onclick="toggleSuspendFromModal()">⏸️ إيقاف مؤقت</button>
+      <button class="btn-reset" style="padding:7px 12px;font-size:12px" onclick="runSubActionFromModal('set_quota')">💾 حفظ السقف فقط</button>
+      <button class="btn-reset" style="padding:7px 12px;font-size:12px" onclick="runSubActionFromModal('set_note')">✏️ حفظ الاسم فقط</button>
+      <button class="btn-revoke" style="padding:7px 12px;font-size:12px" onclick="runSubActionFromModal('lock')">🔒 قفل الاشتراك</button>
+    </div>
   </div>
 </div>
 
@@ -740,6 +837,9 @@ function timeAgo(iso) {
   return `منذ ${days} ي`;
 }
 
+let allRooms = [];
+let selectedSubPlan = 'monthly';
+
 async function loadRooms() {
   const tbody = document.getElementById('roomsBody');
   try {
@@ -748,30 +848,276 @@ async function loadRooms() {
     }).then(r => r.json());
 
     if (!res.ok) {
-      tbody.innerHTML = `<tr class="empty-row"><td colspan="7">⛔ ${escHtml(res.error || 'خطأ')}</td></tr>`;
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="6">⛔ ${escHtml(res.error || 'خطأ')}</td></tr>`;
       return;
     }
-    if (!res.rooms || res.rooms.length === 0) {
-      tbody.innerHTML = '<tr class="empty-row"><td colspan="7">لا توجد غرف مسجّلة بعد</td></tr>';
-      return;
+    allRooms = res.rooms || [];
+    renderRoomsSummary();
+    renderRoomsTable();
+  } catch (e) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="6">⛔ لا يمكن الاتصال بالسيرفر</td></tr>';
+  }
+}
+
+function renderRoomsSummary() {
+  const el = document.getElementById('roomsSummary');
+  if (!el) return;
+  let total = allRooms.length, active = 0, locked = 0, blocked = 0;
+  allRooms.forEach(r => {
+    const st = r.subscription?.status || 'locked';
+    if (st === 'active') active++;
+    else if (st === 'locked') locked++;
+    else blocked++;
+  });
+  el.innerHTML = `
+    <span class="sub-pill">الكل: <b>${total}</b></span>
+    <span class="sub-pill" style="border-color:#065f46;color:#34d399">مفعّلة: <b>${active}</b></span>
+    <span class="sub-pill">مقفلة: <b>${locked}</b></span>
+    <span class="sub-pill" style="border-color:#7f1d1d;color:#f87171">منتهية/نفدت/موقوفة: <b>${blocked}</b></span>
+  `;
+}
+
+function _fmtMb(val) {
+  return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+}
+
+function renderRoomsTable() {
+  const tbody = document.getElementById('roomsBody');
+  const q = (document.getElementById('roomSearchInput')?.value || '').toLowerCase().trim();
+  const list = allRooms.filter(r =>
+    !q ||
+    (r.note || '').toLowerCase().includes(q) ||
+    (r.room_id || '').toLowerCase().includes(q) ||
+    (r.license_key || '').toLowerCase().includes(q)
+  );
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="6">لا توجد غرف مطابقة</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(r => {
+    const sub = r.subscription || {};
+    const st  = sub.status || 'locked';
+    const pct = Math.min(100, Number(sub.pct || 0));
+    const qMb = Number(sub.quota_mb || 200);
+    const uMb = Number(sub.used_mb || 0);
+    const totalMb = Number(sub.total_bytes || 0) / (1024 * 1024);
+
+    let subBadge = '<span class="sub-badge sub-locked">🔒 مقفل</span>';
+    let subDetail = '<div style="font-size:11px;color:#64748b;margin-top:4px">بانتظار التفعيل من الإدارة</div>';
+
+    const expStr = sub.expires_at ? sub.expires_at.slice(0, 10) : '—';
+    const planLbl = sub.plan_type === 'trial_7d' ? 'تجربة أسبوع' : (sub.months ? (sub.months === 12 ? 'سنوي (12 شهر)' : `${sub.months} شهر`) : '—');
+
+    if (st === 'active') {
+      const cls = sub.plan_type === 'trial_7d' ? 'sub-trial' : 'sub-active';
+      subBadge = `<span class="sub-badge ${cls}">🟢 ${escHtml(planLbl)}</span>`;
+      subDetail = `<div style="font-size:11px;color:#94a3b8;margin-top:4px">ينتهي: <b>${expStr}</b> (${sub.days_left} يوم)</div>`;
+    } else if (st === 'suspended') {
+      subBadge = '<span class="sub-badge sub-suspended">⏸️ موقوف مؤقتاً</span>';
+      subDetail = `<div style="font-size:11px;color:#94a3b8;margin-top:4px">ينتهي: ${expStr}</div>`;
+    } else if (st === 'expired') {
+      subBadge = '<span class="sub-badge sub-expired">⌛ منتهي</span>';
+      subDetail = `<div style="font-size:11px;color:#f87171;margin-top:4px">انتهى في: ${expStr}</div>`;
+    } else if (st === 'quota_exceeded') {
+      subBadge = '<span class="sub-badge sub-exhausted">📊 نفدت الباقة</span>';
+      subDetail = `<div style="font-size:11px;color:#f472b6;margin-top:4px">ينتهي: ${expStr}</div>`;
     }
-    tbody.innerHTML = res.rooms.map(r => `
+
+    const fillCls = pct >= 90 ? 'crit' : pct >= 70 ? 'warn' : '';
+    const resetInfo = (sub.plan_type === 'monthly' && sub.cycle_reset_at && sub.expires_at && sub.cycle_reset_at < sub.expires_at)
+      ? `<div style="font-size:10px;color:#64748b;margin-top:3px">تجديد الباقة: ${sub.cycle_reset_at.slice(0,10)}</div>`
+      : '';
+
+    const ridEsc = escHtml(r.room_id);
+    const tokEsc = escHtml(r.token || '');
+
+    return `
       <tr>
-        <td>${escHtml(r.note || '—')}</td>
-        <td style="font-size:11px">${escHtml(r.room_id)}</td>
-        <td style="font-family:monospace;font-size:12px">${escHtml(r.token || '—')}</td>
-        <td>${r.pos_connected ? '🟢 متصل' : '🔴 غير متصل'}</td>
-        <td>${escHtml(timeAgo(r.last_seen))}</td>
-        <td>${r.phones_connected}</td>
-        <td style="display:flex;gap:6px">
-          <button class="copy-btn" style="background:#0f766e" onclick="openRoomDashboard('${escHtml(r.room_id)}','${escHtml(r.token || '')}')">👁️ عرض</button>
-          <button class="copy-btn" onclick="copyRoomToken('${escHtml(r.token || '')}')">📋 نسخ Token</button>
+        <td>
+          <div style="font-weight:700;color:#f1f5f9">${escHtml(r.note || '— بدون اسم —')}</div>
+          ${r.license_key ? `<div style="font-size:10px;color:#64748b;font-family:monospace">${escHtml(r.license_key)}</div>` : ''}
+        </td>
+        <td style="font-size:11px;font-family:monospace">
+          <div title="${ridEsc}" style="color:#a5b4fc">${ridEsc.slice(0, 12)}… <button class="btn-copy-key" style="padding:2px 6px" onclick="copyText('${ridEsc}','Room ID')">نسخ</button></div>
+          <div style="color:#64748b;margin-top:3px">${tokEsc ? tokEsc.slice(0, 10) + '…' : '— لا توكن —'}</div>
+        </td>
+        <td>
+          <div>${r.pos_connected ? '🟢 متصل' : '🔴 غير متصل'}</div>
+          <div style="font-size:11px;color:#64748b;margin-top:3px">${escHtml(timeAgo(r.last_seen))}${r.phones_connected ? ' · 📱'+r.phones_connected : ''}</div>
+        </td>
+        <td>${subBadge}${subDetail}</td>
+        <td>
+          <div class="quota-wrap">
+            <div class="quota-txt"><span>${_fmtMb(uMb)} / ${qMb} MB</span><span>${pct}%</span></div>
+            <div class="quota-bar"><div class="quota-fill ${fillCls}" style="width:${pct}%"></div></div>
+            <div style="font-size:10px;color:#64748b;margin-top:3px">إجمالي كلي: ${_fmtMb(totalMb)} MB</div>
+            ${resetInfo}
+          </div>
+        </td>
+        <td>
+          <div class="action-wrap" style="flex-wrap:wrap">
+            <button class="btn-manage" onclick="openSubModal('${ridEsc}')">⚡ تفعيل / إدارة</button>
+            ${st === 'active'
+              ? `<button class="btn-amber" onclick="quickSubAction('${ridEsc}','suspend')" title="إيقاف مؤقت">⏸️</button>`
+              : (st === 'suspended' ? `<button class="btn-unrevoke" onclick="quickSubAction('${ridEsc}','resume')" title="استئناف">▶️</button>` : '')
+            }
+            <button class="btn-reset" onclick="quickSubAction('${ridEsc}','reset_quota')" title="تصفير استهلاك الشهر">🔄 0MB</button>
+            <button class="copy-btn" style="padding:5px 9px;font-size:11px;background:#0f766e" onclick="openRoomDashboard('${ridEsc}','${tokEsc}')">👁️</button>
+            <button class="copy-btn" style="padding:5px 9px;font-size:11px" onclick="copyRoomToken('${tokEsc}')">📋</button>
+          </div>
         </td>
       </tr>
-    `).join('');
-  } catch (e) {
-    tbody.innerHTML = '<tr class="empty-row"><td colspan="7">⛔ لا يمكن الاتصال بالسيرفر</td></tr>';
+    `;
+  }).join('');
+}
+
+function copyText(txt, label) {
+  navigator.clipboard.writeText(txt);
+  showToast('تم نسخ ' + (label || '') + ' ✓', 'success');
+}
+
+function selectSubPreset(btn) {
+  document.querySelectorAll('#subPresets .qbtn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  selectedSubPlan = btn.dataset.plan || 'monthly';
+  const m = parseInt(btn.dataset.months, 10);
+  const mInput = document.getElementById('subMonthsInput');
+  if (selectedSubPlan === 'trial_7d') {
+    mInput.disabled = true;
+  } else {
+    mInput.disabled = false;
+    if (m > 0) mInput.value = m;
   }
+}
+
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'subMonthsInput') {
+    selectedSubPlan = 'monthly';
+    document.querySelectorAll('#subPresets .qbtn').forEach(b => {
+      b.classList.toggle('selected', b.dataset.plan === 'monthly' && b.dataset.months === e.target.value);
+    });
+  }
+});
+
+function closeSubModal() {
+  document.getElementById('subModal').classList.remove('open');
+}
+document.getElementById('subModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('subModal')) closeSubModal();
+});
+
+function openSubModal(roomId) {
+  const room = allRooms.find(x => x.room_id === roomId) || null;
+  const sub  = room ? room.subscription : null;
+
+  const ridInput = document.getElementById('subRoomIdInput');
+  ridInput.value = roomId || '';
+  ridInput.readOnly = !!roomId;
+  document.getElementById('subNoteInput').value = room ? (room.note || '') : '';
+  document.getElementById('subQuotaInput').value = (sub && sub.quota_mb) ? sub.quota_mb : 200;
+
+  const infoBox = document.getElementById('subCurrentInfo');
+  const modeGrp = document.getElementById('subModeGroup');
+  const existActs = document.getElementById('subExistingActions');
+  const suspBtn = document.getElementById('subSuspendBtn');
+
+  if (room && sub) {
+    infoBox.style.display = 'block';
+    infoBox.innerHTML = `
+      <div><b>الحالة:</b> ${escHtml(sub.status)} &nbsp;|&nbsp; <b>الاستهلاك:</b> ${_fmtMb(sub.used_mb)} / ${sub.quota_mb} MB (${sub.pct}%)</div>
+      <div><b>بدء الاشتراك:</b> ${sub.activated_at ? sub.activated_at.slice(0,10) : '—'} &nbsp;|&nbsp; <b>الانتهاء:</b> ${sub.expires_at ? sub.expires_at.slice(0,10) : '—'} (${sub.days_left} يوم)</div>
+    `;
+    modeGrp.style.display = (sub.status === 'active' && sub.plan_type === 'monthly') ? 'flex' : 'none';
+    document.getElementById('subModeSelect').value = 'fresh';
+    existActs.style.display = 'flex';
+    if (sub.status === 'suspended') {
+      suspBtn.textContent = '▶️ استئناف الاشتراك';
+      suspBtn.dataset.action = 'resume';
+    } else {
+      suspBtn.textContent = '⏸️ إيقاف مؤقت';
+      suspBtn.dataset.action = 'suspend';
+    }
+  } else {
+    infoBox.style.display = 'none';
+    modeGrp.style.display = 'none';
+    existActs.style.display = 'none';
+  }
+
+  const defaultBtn = document.querySelector('#subPresets .qbtn[data-months="1"]');
+  if (defaultBtn) selectSubPreset(defaultBtn);
+  document.getElementById('subModal').classList.add('open');
+}
+
+async function submitSubActivate() {
+  const room_id  = document.getElementById('subRoomIdInput').value.trim();
+  const note     = document.getElementById('subNoteInput').value.trim();
+  const quota_mb = Math.max(1, parseInt(document.getElementById('subQuotaInput').value, 10) || 200);
+  const months   = Math.max(1, parseInt(document.getElementById('subMonthsInput').value, 10) || 1);
+  const mode     = document.getElementById('subModeSelect').value || 'fresh';
+
+  if (!room_id) { showToast('أدخل Room ID أولاً', 'error'); return; }
+  try {
+    const res = await api('/api/admin/sub/activate', {
+      admin_password: adminPass,
+      room_id,
+      plan_type: selectedSubPlan,
+      months: selectedSubPlan === 'trial_7d' ? 0 : months,
+      quota_mb,
+      mode,
+      note
+    });
+    if (res.ok) {
+      showToast('✅ تم تفعيل الاشتراك السحابي بنجاح', 'success');
+      closeSubModal();
+      await loadRooms();
+    } else {
+      showToast(res.error || 'فشل التفعيل', 'error');
+    }
+  } catch (e) {
+    showToast('خطأ في الاتصال', 'error');
+  }
+}
+
+async function quickSubAction(roomId, action) {
+  const confirmMsgs = {
+    suspend: 'إيقاف الاتصال السحابي مؤقتاً لهذا العميل؟',
+    reset_quota: 'تصفير استهلاك هذا الشهر (يصبح 0 MB)؟',
+    lock: 'قفل الاشتراك السحابي وحذف مدة الصلاحية؟'
+  };
+  if (confirmMsgs[action] && !confirm(confirmMsgs[action])) return;
+  try {
+    const res = await api('/api/admin/sub/action', { admin_password: adminPass, room_id: roomId, action });
+    if (res.ok) {
+      showToast('✅ تم التنفيذ بنجاح', 'success');
+      await loadRooms();
+    } else {
+      showToast(res.error || 'فشل التنفيذ', 'error');
+    }
+  } catch (e) { showToast('خطأ في الاتصال', 'error'); }
+}
+
+async function runSubActionFromModal(action) {
+  const room_id  = document.getElementById('subRoomIdInput').value.trim();
+  const note     = document.getElementById('subNoteInput').value.trim();
+  const quota_mb = Math.max(1, parseInt(document.getElementById('subQuotaInput').value, 10) || 200);
+  if (!room_id) return;
+  if (action === 'lock' && !confirm('تأكيد قفل الاشتراك السحابي لهذه الغرفة؟')) return;
+  if (action === 'reset_quota' && !confirm('تصفير عداد استهلاك الشهر الحالي إلى 0 MB؟')) return;
+  try {
+    const res = await api('/api/admin/sub/action', { admin_password: adminPass, room_id, action, quota_mb, note });
+    if (res.ok) {
+      showToast('✅ تم التحديث بنجاح', 'success');
+      closeSubModal();
+      await loadRooms();
+    } else {
+      showToast(res.error || 'فشل التحديث', 'error');
+    }
+  } catch (e) { showToast('خطأ في الاتصال', 'error'); }
+}
+
+function toggleSuspendFromModal() {
+  const act = document.getElementById('subSuspendBtn').dataset.action || 'suspend';
+  runSubActionFromModal(act);
 }
 
 function copyRoomToken(token) {
