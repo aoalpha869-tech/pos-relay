@@ -335,6 +335,19 @@ body {
 .quota-bar-in.crit { background: var(--danger); }
 .quota-sub { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 5px; flex-wrap: wrap; gap: 4px; }
 
+/* ── Profit Estimation Box ── */
+.est-card {
+  background: #f1f8e9; border: 1px solid #c5e1a5; border-radius: var(--radius-md);
+  padding: 12px 14px; margin-bottom: 12px; font-size: 12px; color: #33691e;
+}
+.est-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.est-select {
+  font-family: inherit; font-size: 12px; font-weight: 700; color: var(--text);
+  background: #fff; border: 1.5px solid #aed581; border-radius: 8px; padding: 5px 8px; outline: none;
+}
+.est-meta { margin-top: 7px; font-size: 11px; line-height: 1.7; color: #33691e; }
+.est-chk { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 11px; cursor: pointer; font-weight: 600; }
+
 @keyframes fadeUp {
   from { opacity:0; transform:translateY(8px); }
   to   { opacity:1; transform:translateY(0); }
@@ -525,27 +538,115 @@ body {
     (_data?.products || []).forEach(p => { map[p.name] = p.costPrice || 0; });
     return map;
   }
-  // نفس منطق saleProfit في reports.js بالتطبيق تماماً — الآن returnedCost
-  // الحقيقي مُرسَل من التطبيق (حقل sale.returnedCost) فلا حاجة لأي تقدير.
-  function saleProfitJs(sale, costMap) {
-    if (sale.isInitialDebt) return null;
-    let totalCost = 0, manualOnlyTotal = 0, hasAllCosts = true;
+
+  // ===== تقدير الربح للمنتجات التي ليس لها سعر شراء (مطابق لمنطق reports.js في التطبيق) =====
+  // الأوضاع: none = المؤكد فقط | 10 / 15 / 20 = نسبة ثابتة على التكلفة | avg = معدل ربح منتجات المتجر السابقة
+  const PROFIT_EST_MODES = ['none', '10', '15', '20', 'avg'];
+  const EST_MODE_KEY   = 'dash_est_mode_' + roomId;
+  const EST_MANUAL_KEY = 'dash_est_manual_' + roomId;
+  let _avgMarkupCache = null;
+
+  function getProfitEstimateMode() {
+    let m = null;
+    try { m = localStorage.getItem(EST_MODE_KEY); } catch (_) {}
+    if (!m && _data && _data.profitEstimate) m = _data.profitEstimate;
+    m = m || 'avg';
+    return PROFIT_EST_MODES.includes(String(m)) ? String(m) : 'avg';
+  }
+  function getProfitEstimateManual() {
+    if (getProfitEstimateMode() === 'none') return false;
+    try {
+      const v = localStorage.getItem(EST_MANUAL_KEY);
+      if (v === '1' || v === '0') return v === '1';
+    } catch (_) {}
+    return !!(_data && _data.profitEstimateManual);
+  }
+  function getAvgMarkupRate() {
+    if (_avgMarkupCache !== null) return _avgMarkupCache;
+    let rev = 0, cost = 0;
+    (_data?.sales || []).forEach(sale => {
+      if (!sale || sale.isInitialDebt) return;
+      (sale.items || []).forEach(it => {
+        if (!(it.lineCost > 0)) return;
+        const lt = it.lineTotal !== undefined ? it.lineTotal : (it.price || 0) * (it.qty || 1);
+        if (!(lt > 0) || lt > 1e9) return; // تجاهل الأسطر الشاذة
+        rev += lt; cost += it.lineCost;
+      });
+    });
+    let rate = cost > 0 ? (rev - cost) / cost : 0;
+    if (!(cost > 0)) {
+      let n = 0, sum = 0;
+      (_data?.products || []).forEach(p => {
+        if (p.costPrice > 0 && p.price > 0) { sum += (p.price - p.costPrice) / p.costPrice; n++; }
+      });
+      rate = n ? sum / n : 0;
+    }
+    _avgMarkupCache = Math.max(0, rate);
+    return _avgMarkupCache;
+  }
+  function getProfitEstimateRate() {
+    const m = getProfitEstimateMode();
+    if (m === 'none') return 0;
+    if (m === 'avg') return getAvgMarkupRate();
+    return Number(m) / 100;
+  }
+  // ربح تقديري لمبلغ بيع بدون تكلفة معروفة: البيع − البيع/(1+النسبة)
+  function estimateProfitOnRevenue(rev) {
+    if (getProfitEstimateMode() === 'none' || !(rev > 0)) return 0;
+    const r = getProfitEstimateRate();
+    return rev * r / (1 + r);
+  }
+
+  window.setDashEstMode = (mode) => {
+    if (!PROFIT_EST_MODES.includes(String(mode))) return;
+    try { localStorage.setItem(EST_MODE_KEY, String(mode)); } catch (_) {}
+    renderAll();
+  };
+  window.setDashEstManual = (on) => {
+    try { localStorage.setItem(EST_MANUAL_KEY, on ? '1' : '0'); } catch (_) {}
+    renderAll();
+  };
+
+  // تفكيك فاتورة: جزء بتكلفة معروفة + جزء بدون تكلفة يُقدَّر ربحه (مطابق _saleBreakdown)
+  function _saleBreakdown(sale, costMap) {
+    if (!sale || sale.isInitialDebt) return null;
+    let knownCost = 0, manualOnly = 0, unknownRaw = 0, knownLines = 0, unknownLines = 0;
+    const estManual = getProfitEstimateManual();
     (sale.items || []).forEach(item => {
       if (item.isManual && !item.isManualProduct) return;
+      const lineVal = item.lineTotal !== undefined ? item.lineTotal : (item.price || 0) * (item.qty || 1);
       if (item.lineCost && item.lineCost > 0) {
-        totalCost += item.lineCost;
+        knownCost += item.lineCost; knownLines++;
+      } else if (item.isManualProduct && !estManual) {
+        manualOnly += lineVal;
       } else if (item.isManualProduct) {
-        const lineVal = item.lineTotal !== undefined ? item.lineTotal : (item.price || 0) * (item.qty || 1);
-        manualOnlyTotal += lineVal;
-      } else if (!item.isManual) {
+        unknownRaw += lineVal; unknownLines++;
+      } else {
         const cp = costMap[item.name];
-        if (cp && cp > 0) { totalCost += cp * (item.qty || 1); } else { hasAllCosts = false; }
+        if (cp && cp > 0) { knownCost += cp * (item.qty || 1); knownLines++; }
+        else { unknownRaw += lineVal; unknownLines++; }
       }
     });
-    if (!hasAllCosts && totalCost === 0) return null;
-    const saleBase = (sale.total || 0) - manualOnlyTotal;
-    const netCost = Math.max(0, totalCost - (sale.returnedCost || 0));
-    return saleBase - netCost;
+    const origTotal = (sale.originalTotal && sale.originalTotal > sale.total)
+      ? sale.originalTotal
+      : ((sale.total || 0) + (sale.returnedTotal || 0));
+    const ratio = (origTotal > 0 && sale.total != null) ? Math.min(1, Math.max(0, sale.total / origTotal)) : 1;
+    const unknownRev = unknownRaw * ratio;
+    const base = (sale.total || 0) - manualOnly;
+    return {
+      knownCost, returnedCost: sale.returnedCost || 0,
+      unknownRev, costedRev: base - unknownRev,
+      knownLines, unknownLines
+    };
+  }
+
+  function saleProfitJs(sale, costMap) {
+    const b = _saleBreakdown(sale, costMap);
+    if (!b) return null;
+    const mode = getProfitEstimateMode();
+    if (b.unknownLines > 0 && b.knownLines === 0 && mode === 'none') return null;
+    const netCost = Math.max(0, b.knownCost - b.returnedCost);
+    return (b.costedRev - netCost) + estimateProfitOnRevenue(b.unknownRev);
   }
   // خسائر المخزون والمصاريف للفترة — نفس فلترة reports.js بالتطبيق (via filterByPeriod)
   function _periodLossValue(period) {
@@ -566,7 +667,26 @@ body {
     const revenue = filtered.reduce((s, x) => s + (x.total || 0), 0);
     const paid    = filtered.reduce((s, x) => s + (x.paid || 0), 0);
     const returns = filtered.reduce((s, x) => s + (x.returnedTotal || 0), 0);
-    const grossProfit  = filtered.reduce((s, x) => s + (saleProfitJs(x, costMap) || 0), 0);
+
+    const estMode = getProfitEstimateMode();
+    const estRate = getProfitEstimateRate();
+    let costedRev = 0, knownCost = 0, unknownRev = 0, itemsWithCost = 0, itemsWithoutCost = 0;
+    filtered.forEach(sale => {
+      const bd = _saleBreakdown(sale, costMap);
+      if (!bd) return;
+      costedRev += bd.costedRev;
+      knownCost += Math.max(0, bd.knownCost - bd.returnedCost);
+      unknownRev += bd.unknownRev;
+      itemsWithCost += bd.knownLines;
+      itemsWithoutCost += bd.unknownLines;
+    });
+    const knownProfit = costedRev - knownCost;
+    const estProfit   = estimateProfitOnRevenue(unknownRev);
+    const estCost     = estMode === 'none' ? 0 : (unknownRev - estProfit);
+    const profitUnknown = estMode === 'none' && itemsWithoutCost > 0 && itemsWithCost === 0;
+    const grossProfit = profitUnknown ? 0 : (knownProfit + estProfit);
+    const isEstimated = estMode !== 'none' && itemsWithoutCost > 0;
+
     // خسائر المخزون والمصاريف للفترة — نفس منطق netProfitAfterExp بالتطبيق
     const lossValue     = _periodLossValue(period);
     const expensesValue = _periodExpensesValue(period);
@@ -576,7 +696,12 @@ body {
     const debt = period === 'all'
       ? (_data?.customers || []).reduce((s, c) => s + Math.max(0, c.debt || 0), 0)
       : periodAll.reduce((s, x) => s + Math.max(0, (x.total || 0) - (x.paid || 0)), 0);
-    return { filtered, revenue, paid, returns, profit, grossProfit, lossValue, expensesValue, debt, count: filtered.length };
+    return {
+      filtered, revenue, paid, returns, profit, grossProfit,
+      knownProfit, estProfit, estCost, costedRev, unknownRev,
+      itemsWithCost, itemsWithoutCost, estMode, estRate, isEstimated, profitUnknown,
+      lossValue, expensesValue, debt, count: filtered.length
+    };
   }
 
   // ── navigation ───────────────────────────────────────────────────────────
@@ -1046,12 +1171,14 @@ body {
 
   // ── render all pages ──────────────────────────────────────────────────────
   function renderAll() {
+    _avgMarkupCache = null; // إعادة حساب متوسط الهامش عند وصول بيانات جديدة
     const activePage = document.querySelector('.page.active')?.id?.replace('page-','') || 'home';
     renderHome();
     if (activePage !== 'home') renderPage(activePage);
   }
 
   function renderPage(name) {
+    _avgMarkupCache = null;
     if (!_data) return;
     if (name === 'home')      renderHome();
     if (name === 'inventory') renderInventory();
@@ -1094,10 +1221,14 @@ body {
     const low = d.low_stock || [];
 
     // today stats
+    const proDPrefix = statsD.isEstimated ? '~ ' : '';
+    const proMPrefix = statsM.isEstimated ? '~ ' : '';
+    const proDSub = statsD.isEstimated ? `تقديري · هامش ${marginD}%` : `هامش ${marginD}%`;
+    const proMSub = statsM.isEstimated ? `تقديري · هامش ${marginM}%` : `هامش ${marginM}%`;
     let todayHtml = statCard('💰','blue','إيرادات اليوم',`${fmt(revD)} ${C}`,'') +
       statCard('🧾','green','عدد الفواتير',`${sales}`,sales > 0 ? 'فاتورة' : '') +
-      statCard('📈', proD >= 0 ? 'yellow':'red','ربح اليوم',`${fmt(proD)} ${C}`,`هامش ${marginD}%`) +
-      statCard('🏪', proM >= 0 ? 'green':'red','ربح الشهر',`${fmt(proM)} ${C}`,`هامش ${marginM}%`);
+      statCard('📈', proD >= 0 ? 'yellow':'red','ربح اليوم',`${proDPrefix}${fmt(proD)} ${C}`,proDSub) +
+      statCard('🏪', proM >= 0 ? 'green':'red','ربح الشهر',`${proMPrefix}${fmt(proM)} ${C}`,proMSub);
     document.getElementById('home-today').innerHTML = todayHtml;
 
     // month card
@@ -1320,11 +1451,35 @@ body {
 
     const periodLabel = { today:'اليوم', week:'هذا الأسبوع', month:'هذا الشهر', all:'كل الوقت' }[_reportPeriod];
 
+    const estMode = stats.estMode;
+    const estOpts = [
+      ['avg',  'معدل ربح منتجاتي السابقة'],
+      ['10',   '10%'],
+      ['15',   '15%'],
+      ['20',   '20%'],
+      ['none', 'بدون تقدير (المؤكد فقط)']
+    ].map(([v, lbl]) => `<option value="${v}"${v === estMode ? ' selected' : ''}>${lbl}</option>`).join('');
+    const unkShare = (stats.costedRev + stats.unknownRev) > 0
+      ? Math.round((stats.unknownRev / (stats.costedRev + stats.unknownRev)) * 100) : 0;
+
     let html = `
+      <div class="est-card">
+        <div class="est-row">
+          <strong>📈 تقدير ربح السلع بدون سعر شراء:</strong>
+          <select class="est-select" onchange="setDashEstMode(this.value)">${estOpts}</select>
+          ${estMode === 'avg' ? `<span>المعدل المستعمل: <b>${(stats.estRate * 100).toFixed(1)}%</b></span>` : ''}
+        </div>
+        ${estMode !== 'none' ? `<label class="est-chk"><input type="checkbox" ${getProfitEstimateManual() ? 'checked' : ''} onchange="setDashEstManual(this.checked)"> تضمين المنتجات اليدوية بدون سعر شراء</label>` : ''}
+        ${stats.itemsWithoutCost > 0 ? `<div class="est-meta">
+          ربح مؤكد: <b>${fmt(stats.knownProfit)} ${C}</b>
+          ${estMode !== 'none' ? ` &nbsp;+&nbsp; تقديري: <b>${fmt(stats.estProfit)} ${C}</b>` : ''}
+          &nbsp;·&nbsp; نسبة مبيعات بدون تكلفة: <b>${unkShare}%</b>
+        </div>` : `<div class="est-meta">✅ كل مبيعات هذه الفترة مسجل لها سعر شراء</div>`}
+      </div>
       <div class="card" style="margin-bottom:12px">
         <div class="card-header"><h3>ملخص ${periodLabel}</h3><span class="badge badge-blue">${count} فاتورة</span></div>
         <div class="summary-row"><span class="s-key">إجمالي المبيعات</span><span class="s-v" style="color:var(--success)">${fmt(revenue)} ${C}</span></div>
-        <div class="summary-row"><span class="s-key">الربح</span><span class="s-v" style="color:#1565c0">${fmt(profit)} ${C}</span></div>
+        <div class="summary-row"><span class="s-key">${stats.isEstimated ? 'الربح الصافي (تقديري)' : 'الربح الصافي'}</span><span class="s-v" style="color:#1565c0">${stats.isEstimated ? '~ ' : ''}${fmt(profit)} ${C}</span></div>
         <div class="summary-row"><span class="s-key">المبالغ المقبوضة</span><span class="s-v" style="color:var(--accent)">${fmt(paid)} ${C}</span></div>
         <div class="summary-row"><span class="s-key">الديون المتراكمة</span><span class="s-v" style="color:var(--danger)">${fmt(debt)} ${C}</span></div>
         <div class="summary-row"><span class="s-key">المرتجعات</span><span class="s-v" style="color:var(--warn)">${fmt(returns)} ${C}</span></div>
