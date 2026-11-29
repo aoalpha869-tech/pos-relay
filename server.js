@@ -1151,7 +1151,68 @@ async function sendJsonStringMaybeGzip(req, res, str, roomId) {
 }
 const sendJsonMaybeGzip = (req, res, obj, roomId) => sendJsonStringMaybeGzip(req, res, JSON.stringify(obj), roomId);
 
-const rowHash = (row) => crypto.createHash('md5').update(JSON.stringify(row)).digest('base64').slice(0, 12);
+// بصمة حتمية مطابقة 100% بين السيرفر والمتصفح (ترتب المفاتيح وتنتج بصمة FNV-1a 64-bit)
+function _canonStr(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) {
+    let s = '[';
+    for (let i = 0; i < v.length; i++) {
+      if (i) s += ',';
+      s += _canonStr(v[i]);
+    }
+    return s + ']';
+  }
+  const keys = Object.keys(v).sort();
+  let s = '{', first = true;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i], val = v[k];
+    if (val === undefined) continue;
+    if (!first) s += ',';
+    first = false;
+    s += JSON.stringify(k) + ':' + _canonStr(val);
+  }
+  return s + '}';
+}
+function _fnv64(str) {
+  let h1 = 0x811c9dc5 >>> 0, h2 = 0x811c9dc5 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 ^= (c & 0xff);
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= ((c >> 8) ^ i) & 0xff;
+    h2 = Math.imul(h2, 0x01000193) >>> 0;
+  }
+  return h1.toString(36) + '_' + h2.toString(36);
+}
+const rowHash = (row) => _fnv64(_canonStr(row));
+
+const RECON_BUCKETS = 128;
+function _bucketOfId(id) {
+  const n = Math.trunc(Math.abs(Number(id)));
+  return Number.isFinite(n) ? (n % RECON_BUCKETS) : 0;
+}
+function _buildBucketsMap(hashMap) {
+  const groups = new Array(RECON_BUCKETS);
+  for (const [id, h] of hashMap.entries()) {
+    const b = _bucketOfId(id);
+    if (!groups[b]) groups[b] = [];
+    groups[b].push([id, h]);
+  }
+  const out = {};
+  for (let b = 0; b < RECON_BUCKETS; b++) {
+    const arr = groups[b];
+    if (!arr || !arr.length) continue;
+    arr.sort((a, c) => a[0] - c[0]);
+    let joined = '';
+    for (let i = 0; i < arr.length; i++) {
+      if (i) joined += '|';
+      joined += arr[i][0] + ':' + arr[i][1];
+    }
+    out[b] = _fnv64(joined);
+  }
+  return out;
+}
 
 // سحب النسخ الكاملة من المحلات واحدة بعد الأخرى (حماية ذاكرة الخطة المجانية 512MB)
 let _refreshChain = Promise.resolve();
@@ -1225,10 +1286,12 @@ async function ingestSnapshot(room, data) {
     for (const k of DASH_SETTINGS) if (typeof data[k] === 'string') fullSet[k] = data[k];
     const pages = await buildPages(fullUp, {}, fullSet);
     const bytes = pages.reduce((n, b) => n + b.length, 0);
+    const curBuckets = {};
+    for (const t of DASH_TABLES) curBuckets[t] = _buildBucketsMap(cur.hashes[t]);
     room.sync = {
       epoch: crypto.randomBytes(6).toString('hex'),
       pages, seq: pages.length, baseBytes: bytes, logBytes: bytes,
-      hashes: cur.hashes, settingHashes: cur.settings, refreshedAt: Date.now(),
+      hashes: cur.hashes, buckets: curBuckets, settingHashes: cur.settings, refreshedAt: Date.now(),
     };
     console.log(`[dash-sync] room log rebuilt: ${pages.length} pages, ${(bytes / 1048576).toFixed(1)}MB gz`);
     return;
@@ -1238,6 +1301,8 @@ async function ingestSnapshot(room, data) {
   prev.seq = prev.pages.length;
   prev.logBytes += pages.reduce((n, b) => n + b.length, 0);
   prev.hashes = cur.hashes;
+  prev.buckets = {};
+  for (const t of DASH_TABLES) prev.buckets[t] = _buildBucketsMap(cur.hashes[t]);
   prev.settingHashes = Object.assign({}, prev.settingHashes, cur.settings);
   prev.refreshedAt = Date.now();
   console.log(`[dash-sync] +${pages.length} pages, log=${(prev.logBytes / 1024).toFixed(0)}KB (base ${(prev.baseBytes / 1024).toFixed(0)}KB)`);
@@ -1259,10 +1324,23 @@ function startRefresh(room, roomId) {
   return room.refreshing;
 }
 
-async function serveFromLog(req, res, room, roomId, since, epoch, online) {
+async function serveFromLog(req, res, room, roomId, since, epoch, online, canReconcile) {
   const st = room.sync;
   let reset = false, from = since;
-  if (epoch !== st.epoch || since < 0 || since > st.seq) { reset = true; from = 0; }
+  if (epoch !== st.epoch || since < 0 || since > st.seq) {
+    // إذا كان لدى المتصفح نسخة محلية كاملة وتغيّر epoch السيرفر (مثلاً بعد إعادة تشغيل Render)،
+    // نبلّغه بـ epochMismatch حتى يطابق بالبصمات (~كيلوبايتات) بدل مسح الكاش وإعادة التنزيل الكامل!
+    if (canReconcile && epoch) {
+      return sendJsonStringMaybeGzip(req, res, JSON.stringify({
+        epochMismatch: true,
+        epoch: st.epoch,
+        seq: st.seq,
+        refreshedAt: st.refreshedAt,
+        online: online,
+      }), roomId);
+    }
+    reset = true; from = 0;
+  }
   const head = (seq, more) =>
     `{"epoch":${JSON.stringify(st.epoch)},"reset":${reset},"seq":${seq},"max":${st.seq},"more":${more},` +
     `"refreshedAt":${st.refreshedAt},"online":${online},`;
@@ -1275,6 +1353,178 @@ async function serveFromLog(req, res, room, roomId, since, epoch, online) {
   return sendJsonStringMaybeGzip(req, res, head(seq, seq < st.seq) + inner, roomId);
 }
 
+/** استخراج الصفوف والإعدادات المطلوبة فقط من صفحات السجل المضغوطة (دون إبقاء نسخة غير مضغوطة في الذاكرة) */
+async function extractNeededFromPages(st, needIdsMap, needSettingKeys) {
+  const foundUpserts = {};
+  const foundSettings = {};
+  const needSetSet = new Set(needSettingKeys || []);
+  let anyNeed = needSetSet.size > 0;
+  for (const t of DASH_TABLES) {
+    if (needIdsMap[t] && needIdsMap[t].size > 0) {
+      anyNeed = true;
+      foundUpserts[t] = new Map();
+    }
+  }
+  if (!anyNeed) return { upserts: {}, settings: {} };
+
+  for (let i = 0; i < st.pages.length; i++) {
+    const inner = (await gunzipAsync(st.pages[i])).toString('utf8');
+    const obj = JSON.parse('{' + inner);
+    if (obj.upserts) {
+      for (const t of DASH_TABLES) {
+        const want = needIdsMap[t];
+        const rows = obj.upserts[t];
+        if (!want || !want.size || !Array.isArray(rows)) continue;
+        const dst = foundUpserts[t];
+        for (let j = 0; j < rows.length; j++) {
+          const r = rows[j];
+          if (r && want.has(r.id)) dst.set(r.id, r);
+        }
+      }
+    }
+    if (obj.deletes) {
+      for (const t of DASH_TABLES) {
+        const dels = obj.deletes[t];
+        const dst = foundUpserts[t];
+        if (dst && Array.isArray(dels)) {
+          for (let j = 0; j < dels.length; j++) dst.delete(dels[j]);
+        }
+      }
+    }
+    if (obj.settings && needSetSet.size > 0) {
+      for (const k of needSetSet) {
+        if (typeof obj.settings[k] === 'string') foundSettings[k] = obj.settings[k];
+      }
+    }
+  }
+
+  const outUpserts = {};
+  for (const t of Object.keys(foundUpserts)) {
+    const arr = Array.from(foundUpserts[t].values());
+    if (arr.length) outUpserts[t] = arr;
+  }
+  return { upserts: outUpserts, settings: foundSettings };
+}
+
+// ── مطابقة ذكية بالبصمات المجمّعة (Bucket Hash Reconciliation) بعد إعادة تشغيل السيرفر ──
+app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) => {
+  const auth = await authorizeCloudRequest(req, res, { requirePosLive: false, enforceSub: true });
+  if (!auth) return;
+  const roomId = auth.roomId;
+  const room = auth.room;
+  const connected = posConnected(room);
+  if (!room.sync) {
+    if (connected) return res.status(202).json({ pending: true });
+    return res.status(503).json({ error: 'POS غير متصل حالياً' });
+  }
+
+  const st = room.sync;
+  const { phase = 'buckets', epoch = '', buckets: cliBuckets = {}, rows: cliRows = {}, settingHashes: cliSettings = {} } = req.body || {};
+
+  try {
+    if (phase === 'buckets') {
+      const needBuckets = {};
+      let dirtyCount = 0, totalSrvBuckets = 0;
+      for (const t of DASH_TABLES) {
+        const srvB = (st.buckets && st.buckets[t]) || _buildBucketsMap(st.hashes[t]);
+        const cB = (cliBuckets && cliBuckets[t]) || {};
+        const dirty = [];
+        for (let b = 0; b < RECON_BUCKETS; b++) {
+          const sh = srvB[b];
+          const ch = cB[b];
+          if (sh !== undefined) totalSrvBuckets++;
+          if (sh !== ch) { dirty.push(b); dirtyCount++; }
+        }
+        if (dirty.length) needBuckets[t] = dirty;
+      }
+
+      const needSettings = [];
+      for (const k of DASH_SETTINGS) {
+        const sh = st.settingHashes ? st.settingHashes[k] : undefined;
+        if (sh !== undefined && sh !== cliSettings[k]) needSettings.push(k);
+      }
+
+      // إذا لا يوجد أي اختلاف في الصفوف (ربما فقط إعداد أو لا شيء على الإطلاق) -> انتهينا من أول طلب!
+      if (dirtyCount === 0) {
+        const extracted = await extractNeededFromPages(st, {}, needSettings);
+        return await sendJsonMaybeGzip(req, res, {
+          done: true, epoch: st.epoch, seq: st.seq,
+          refreshedAt: st.refreshedAt, online: connected,
+          upserts: extracted.upserts, deletes: {}, settings: extracted.settings
+        }, roomId);
+      }
+
+      // في الحالات النادرة جداً التي تكون فيها قاعدة البيانات مختلفة كلياً (> 85% من الدفعات مختلفة وكبيرة)
+      if (totalSrvBuckets > 32 && dirtyCount > totalSrvBuckets * 0.85 && st.baseBytes > 256 * 1024) {
+        return await sendJsonMaybeGzip(req, res, { fallbackReset: true }, roomId);
+      }
+
+      return await sendJsonMaybeGzip(req, res, {
+        done: false, epoch: st.epoch, seq: st.seq,
+        need: needBuckets
+      }, roomId);
+    }
+
+    if (phase === 'rows') {
+      if (!epoch || epoch !== st.epoch) {
+        return await sendJsonMaybeGzip(req, res, { epochChanged: true, epoch: st.epoch }, roomId);
+      }
+      const needIdsMap = {};
+      const deletes = {};
+      for (const t of DASH_TABLES) {
+        const cTableRows = cliRows && cliRows[t];
+        if (!cTableRows || typeof cTableRows !== 'object') continue;
+        const srvMap = st.hashes[t];
+        const srvB   = (st.buckets && st.buckets[t]) || {};
+        const dirtySet = new Set();
+        // فقط الدفعات التي أرسل العميل صفوفها (أو الدفعات الموجودة عند السيرفر واختلفت)
+        const cRowsMap = new Map();
+        if (Array.isArray(cTableRows)) {
+          for (let i = 0; i < cTableRows.length; i++) {
+            const pair = cTableRows[i];
+            if (!Array.isArray(pair) || typeof pair[0] !== 'number') continue;
+            cRowsMap.set(pair[0], pair[1]);
+            dirtySet.add(_bucketOfId(pair[0]));
+          }
+        }
+        // إذا أرسل العميل علامة dirtyBuckets صراحة نعتمدها حتى نلتقط الصفوف الجديدة في دفعات كانت فارغة عنده
+        const reqNeed = req.body && req.body.dirty && Array.isArray(req.body.dirty[t]) ? req.body.dirty[t] : [];
+        for (let i = 0; i < reqNeed.length; i++) dirtySet.add(Number(reqNeed[i]));
+
+        const wantIds = new Set();
+        for (const [id, sh] of srvMap.entries()) {
+          if (!dirtySet.has(_bucketOfId(id))) continue;
+          if (cRowsMap.get(id) !== sh) wantIds.add(id);
+        }
+        const delList = [];
+        for (const id of cRowsMap.keys()) {
+          if (!srvMap.has(id)) delList.push(id);
+        }
+        if (wantIds.size) needIdsMap[t] = wantIds;
+        if (delList.length) deletes[t] = delList;
+      }
+
+      const needSettings = [];
+      for (const k of DASH_SETTINGS) {
+        const sh = st.settingHashes ? st.settingHashes[k] : undefined;
+        if (sh !== undefined && sh !== cliSettings[k]) needSettings.push(k);
+      }
+
+      const extracted = await extractNeededFromPages(st, needIdsMap, needSettings);
+      return await sendJsonMaybeGzip(req, res, {
+        done: true, epoch: st.epoch, seq: st.seq,
+        refreshedAt: st.refreshedAt, online: connected,
+        upserts: extracted.upserts, deletes, settings: extracted.settings
+      }, roomId);
+    }
+
+    res.status(400).json({ error: 'invalid phase' });
+  } catch (e) {
+    console.error('[dash-reconcile]', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get('/api/dashboard-delta/:roomId', rateLimit(300), async (req, res) => {
   const auth = await authorizeCloudRequest(req, res, { requirePosLive: false, enforceSub: true });
   if (!auth) return;
@@ -1285,6 +1535,7 @@ app.get('/api/dashboard-delta/:roomId', rateLimit(300), async (req, res) => {
   const epoch = String(req.query.epoch || '').slice(0, 64);
   const limit = Math.min(5000, Math.max(200, parseInt(req.query.limit, 10) || 2000));
   const force = req.query.force === '1';
+  const canReconcile = req.query.reconcile === '1';
 
   try {
     // ── برنامج محل محدَّث يدعم المزامنة الأصلية: نمرّر له الطلب مباشرة ──
@@ -1322,7 +1573,7 @@ app.get('/api/dashboard-delta/:roomId', rateLimit(300), async (req, res) => {
       if (connected) return res.status(202).json({ pending: true });
       return res.status(503).json({ error: 'POS غير متصل حالياً' });
     }
-    return await serveFromLog(req, res, room, roomId, since, epoch, connected);
+    return await serveFromLog(req, res, room, roomId, since, epoch, connected, canReconcile);
   } catch (e) {
     res.status(504).json({ error: e.message === 'timeout' ? 'timeout' : e.message });
   }

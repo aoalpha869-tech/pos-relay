@@ -1045,13 +1045,173 @@ body {
            d.toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' });
   }
 
+  // بصمة حتمية مطابقة 100% لبصمة السيرفر (FNV-1a 64-bit مع ترتيب المفاتيح)
+  function _canonStr(v) {
+    if (v === null || v === undefined) return 'null';
+    if (typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) {
+      let s = '[';
+      for (let i = 0; i < v.length; i++) {
+        if (i) s += ',';
+        s += _canonStr(v[i]);
+      }
+      return s + ']';
+    }
+    const keys = Object.keys(v).sort();
+    let s = '{', first = true;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i], val = v[k];
+      if (val === undefined) continue;
+      if (!first) s += ',';
+      first = false;
+      s += JSON.stringify(k) + ':' + _canonStr(val);
+    }
+    return s + '}';
+  }
+  function _fnv64(str) {
+    let h1 = 0x811c9dc5 >>> 0, h2 = 0x811c9dc5 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 ^= (c & 0xff);
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 ^= ((c >> 8) ^ i) & 0xff;
+      h2 = Math.imul(h2, 0x01000193) >>> 0;
+    }
+    return h1.toString(36) + '_' + h2.toString(36);
+  }
+  const _rowHash = (row) => _fnv64(_canonStr(row));
+  const RECON_BUCKETS = 128;
+  function _bucketOfId(id) {
+    const n = Math.trunc(Math.abs(Number(id)));
+    return Number.isFinite(n) ? (n % RECON_BUCKETS) : 0;
+  }
+
+  async function _reconcilePost(bodyObj) {
+    const url = `/api/dashboard-reconcile/${roomId}?token=${encodeURIComponent(dashToken)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bodyObj),
+      signal: AbortSignal.timeout(45000)
+    });
+    const subHdr = _parseSubFromHeaders(res.headers, null);
+    if (subHdr) renderQuotaBanner(subHdr);
+    if (res.status === 402) {
+      const errData = await res.json().catch(() => ({}));
+      const subInfo = _parseSubFromHeaders(res.headers, errData.subscription);
+      if (subInfo) renderQuotaBanner(subInfo);
+      const e = new Error(errData.error || 'الاشتراك السحابي غير مفعّل');
+      e.kind = 'sub'; e.code = errData.code || 'sub_locked';
+      throw e;
+    }
+    if (res.status === 503) { const e = new Error('offline'); e.kind = 'offline'; throw e; }
+    if (res.status === 202) { const e = new Error('pending'); e.kind = 'pending'; throw e; }
+    if (res.status === 504) { const e = new Error('timeout'); e.kind = 'timeout'; throw e; }
+    if (res.status === 401) { const e = new Error('رابط اللوحة غير صالح أو تغيّر — افتحه من جديد من البرنامج'); e.kind = 'auth'; throw e; }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function _applyReconcileResult(r) {
+    let changed = false;
+    SYNC_TABLES.forEach(t => {
+      const up  = (r.upserts && r.upserts[t]) || [];
+      const del = (r.deletes && r.deletes[t]) || [];
+      up.forEach(row => { _mem[t].set(row.id, row); });
+      del.forEach(id => { _mem[t].delete(id); });
+      if (up.length || del.length) changed = true;
+    });
+    if (r.settings && Object.keys(r.settings).length) {
+      Object.assign(_settings, r.settings);
+      changed = true;
+    }
+    _meta.epoch = r.epoch;
+    _meta.seq = r.seq;
+    _meta.partial = false;
+    _meta.deltaOk = true;
+    _meta.lastSync = (typeof r.refreshedAt === 'number' && r.refreshedAt > 0) ? r.refreshedAt : Date.now();
+    _lastOnline = r.online !== false;
+    await idbCommit({ reset: false, upserts: r.upserts || {}, deletes: r.deletes || {}, settings: r.settings || {} });
+    return changed;
+  }
+
+  async function reconcileWithServer() {
+    setConn('connecting', '🔄 جاري مطابقة التحديثات...');
+    const localHashes = {};
+    const buckets = {};
+    SYNC_TABLES.forEach(t => {
+      const rm = new Map();
+      const groups = new Array(RECON_BUCKETS);
+      _mem[t].forEach((row, id) => {
+        const h = _rowHash(row);
+        rm.set(id, h);
+        const b = _bucketOfId(id);
+        if (!groups[b]) groups[b] = [];
+        groups[b].push([id, h]);
+      });
+      localHashes[t] = rm;
+      const bMap = {};
+      for (let b = 0; b < RECON_BUCKETS; b++) {
+        const arr = groups[b];
+        if (!arr || !arr.length) continue;
+        arr.sort((a, c) => a[0] - c[0]);
+        let joined = '';
+        for (let i = 0; i < arr.length; i++) {
+          if (i) joined += '|';
+          joined += arr[i][0] + ':' + arr[i][1];
+        }
+        bMap[b] = _fnv64(joined);
+      }
+      buckets[t] = bMap;
+    });
+
+    const settingHashes = {};
+    ['currency', 'cash_drawer', 'cash_history'].forEach(k => {
+      if (typeof _settings[k] === 'string') settingHashes[k] = _rowHash(_settings[k]);
+    });
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const p1 = await _reconcilePost({ phase: 'buckets', buckets, settingHashes });
+      if (p1 && p1.fallbackReset) return null; // تعاود التحميل العادي عند تغيّر القاعدة بالكامل
+      if (p1 && p1.done) return await _applyReconcileResult(p1);
+
+      const need = (p1 && p1.need) || {};
+      const rows = {};
+      SYNC_TABLES.forEach(t => {
+        const dirtyArr = Array.isArray(need[t]) ? need[t] : [];
+        if (!dirtyArr.length) return;
+        const dirtySet = new Set(dirtyArr);
+        const pairs = [];
+        localHashes[t].forEach((h, id) => {
+          if (dirtySet.has(_bucketOfId(id))) pairs.push([id, h]);
+        });
+        rows[t] = pairs;
+      });
+
+      const p2 = await _reconcilePost({
+        phase: 'rows',
+        epoch: p1.epoch,
+        rows,
+        dirty: need,
+        settingHashes
+      });
+      if (p2 && p2.epochChanged) continue;
+      if (p2 && p2.done) return await _applyReconcileResult(p2);
+    }
+    return null;
+  }
+
   // يجلب الفروقات حتى لا يبقى شيء. دفعات مضغوطة؛ وإن لم يتغير شيء يكون الرد بضع مئات من البايتات
   let _lastOnline = true;
   async function syncDelta(force) {
     let changed = false;
+    const hasCompleteCache = !!(_meta.epoch && !_meta.partial && SYNC_TABLES.some(t => _mem[t].size > 0));
     for (let page = 0; page < 400; page++) {
+      const canReconcile = hasCompleteCache && page === 0;
       const url = `/api/dashboard-delta/${roomId}?token=${encodeURIComponent(dashToken)}` +
-                  `&since=${_meta.seq}&epoch=${encodeURIComponent(_meta.epoch || '')}&limit=2000` + (force && page === 0 ? '&force=1' : '');
+                  `&since=${_meta.seq}&epoch=${encodeURIComponent(_meta.epoch || '')}&limit=2000` +
+                  (force && page === 0 ? '&force=1' : '') +
+                  (canReconcile ? '&reconcile=1' : '');
       const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(45000) });
       const subHdr = _parseSubFromHeaders(res.headers, null);
       if (subHdr) renderQuotaBanner(subHdr);
@@ -1070,6 +1230,24 @@ body {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const d = await res.json();
       if (d.error) throw new Error(d.error);
+      if (d.epochMismatch) {
+        const recChanged = await reconcileWithServer();
+        if (recChanged !== null) return recChanged;
+        // fallback للتحميل العادي فقط إذا طلب السيرفر fallbackReset صراحة
+        _meta.epoch = ''; _meta.seq = 0;
+        const retryRes = await fetch(
+          `/api/dashboard-delta/${roomId}?token=${encodeURIComponent(dashToken)}&since=0&epoch=&limit=2000`,
+          { cache: 'no-store', signal: AbortSignal.timeout(45000) }
+        );
+        if (!retryRes.ok) throw new Error('HTTP ' + retryRes.status);
+        const rd = await retryRes.json();
+        _lastOnline = rd.online !== false;
+        if (await applyDelta(rd)) changed = true;
+        if (!rd.more) break;
+        const pct = rd.max > 0 ? Math.min(99, Math.round(rd.seq / rd.max * 100)) : 0;
+        setConn('connecting', `⏳ تحميل البيانات لأول مرة… ${pct}%`);
+        continue;
+      }
       if (typeof d.seq !== 'number' || typeof d.epoch !== 'string') throw new Error('رد غير متوقع من البرنامج');
       _lastOnline = d.online !== false;
       if (await applyDelta(d)) changed = true;
