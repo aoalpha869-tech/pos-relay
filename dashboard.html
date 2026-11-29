@@ -348,6 +348,140 @@ body {
 .est-meta { margin-top: 7px; font-size: 11px; line-height: 1.7; color: #33691e; }
 .est-chk { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 11px; cursor: pointer; font-weight: 600; }
 
+/* ── Enhanced Reports Page ── */
+@media (min-width: 720px) { #page-reports { max-width: 980px; } }
+.rpt-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.rpt-date-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rpt-date {
+  font-family: inherit; font-size: 12px; font-weight: 600; color: var(--text);
+  background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  padding: 5px 8px; outline: none; max-width: 136px;
+}
+.rpt-date:focus { border-color: var(--accent); }
+.rpt-btn {
+  font-family: inherit; font-size: 12px; font-weight: 700; border: none;
+  border-radius: var(--radius-sm); padding: 6px 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; transition: opacity .15s;
+}
+.rpt-btn:hover { opacity: .9; }
+.rpt-btn-csv { background: #15803d; color: #fff; }
+.rpt-btn-icon {
+  font-family: inherit; font-size: 12px; font-weight: 700; width: 28px; height: 28px;
+  border-radius: 50%; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-2); cursor: pointer;
+}
+.rpt-banner {
+  border-radius: var(--radius-sm); padding: 9px 12px; font-size: 12px;
+  margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.rpt-banner.warn { background: #fffbeb; border: 1px solid #fde68a; color: #b45309; }
+.rpt-banner.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 11px; }
+
+.rpt-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+.rpt-inv-grid   { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.rpt-charts-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 12px; }
+.rpt-compare-grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
+.rpt-urgent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+@media (min-width: 720px) {
+  .rpt-stats-grid { grid-template-columns: repeat(4, 1fr); }
+  .rpt-charts-grid { grid-template-columns: 1fr 1fr; }
+  .rpt-compare-grid { grid-template-columns: repeat(3, 1fr); }
+  .rpt-urgent-grid { grid-template-columns: repeat(4, 1fr); }
+}
+
+.rpt-stat-mini {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 11px 12px; box-shadow: var(--shadow-sm); display: flex; align-items: center; gap: 10px;
+}
+.rpt-stat-mini .m-ico {
+  width: 36px; height: 36px; border-radius: var(--radius-sm);
+  display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;
+}
+.rpt-stat-mini .m-lbl { font-size: 11px; color: var(--text-3); font-weight: 600; line-height: 1.3; }
+.rpt-stat-mini .m-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+.rpt-stat-mini .m-sub { font-size: 10px; color: var(--text-3); margin-top: 1px; }
+
+.rpt-tabs {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px;
+  border-bottom: 1px solid var(--border); -ms-overflow-style: none; scrollbar-width: none;
+}
+.rpt-tabs::-webkit-scrollbar { display: none; }
+@media (min-width: 720px) { .rpt-tabs { flex-wrap: wrap; overflow-x: visible; } }
+.rpt-tab {
+  font-family: inherit; font-size: 12px; font-weight: 700; padding: 7px 12px;
+  border-radius: 20px; border: 1.5px solid var(--border); background: var(--bg);
+  color: var(--text-2); cursor: pointer; white-space: nowrap; transition: all .15s;
+}
+.rpt-tab.active { color: #fff; border-color: transparent; }
+
+.tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-sm); border: 1px solid var(--border-2); }
+table.rpt-tbl { width: 100%; border-collapse: collapse; font-size: 12px; background: var(--surface); }
+table.rpt-tbl thead th {
+  background: #f1f5ff; color: #1e3a8a; font-weight: 800; padding: 9px 10px;
+  text-align: right; white-space: nowrap; border-bottom: 1.5px solid var(--border);
+}
+table.rpt-tbl tbody td { padding: 8px 10px; border-bottom: 1px solid var(--border-2); vertical-align: middle; }
+table.rpt-tbl tbody tr:last-child td { border-bottom: none; }
+table.rpt-tbl tbody tr.clickable { cursor: pointer; transition: background .12s; }
+table.rpt-tbl tbody tr.clickable:hover { background: #f8faff; }
+table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10px; border-top: 1.5px solid var(--border); }
+
+.rpt-search {
+  width: 100%; max-width: 260px; font-family: inherit; font-size: 13px;
+  padding: 7px 11px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  margin-bottom: 10px; outline: none; background: var(--bg);
+}
+.rpt-search:focus { border-color: var(--accent); background: #fff; }
+
+.donut-row { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; padding: 6px 0; }
+.donut-legend { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 150px; }
+.donut-leg-item { display: flex; align-items: center; justify-content: space-between; font-size: 12px; gap: 8px; }
+.donut-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+.adv-sec { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px dashed var(--border); }
+.adv-sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+.adv-hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.adv-hdr h4 { font-size: 13px; font-weight: 800; color: #4c1d95; }
+.gran-pills { display: flex; gap: 4px; }
+.gran-btn {
+  font-family: inherit; font-size: 11px; font-weight: 700; padding: 4px 11px;
+  border-radius: 16px; border: 1.5px solid #6d28d9; background: #fff; color: #6d28d9; cursor: pointer;
+}
+.gran-btn.active { background: #6d28d9; color: #fff; }
+
+.urgent-card {
+  border-radius: var(--radius-md); padding: 12px 14px; cursor: pointer;
+  border: 2px solid transparent; transition: transform .15s, border-color .15s;
+}
+.urgent-card.active { transform: translateY(-1px); }
+.pager-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; font-size: 12px; }
+.pager-btn {
+  font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 14px;
+  border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: #fff; color: var(--text); cursor: pointer;
+}
+.pager-btn:disabled { opacity: .45; cursor: default; }
+
+.mini-margin { display: flex; align-items: center; gap: 6px; min-width: 82px; }
+.mini-track { flex: 1; height: 6px; background: var(--border-2); border-radius: 99px; overflow: hidden; }
+.mini-fill  { height: 100%; border-radius: 99px; }
+
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, .55); z-index: 500;
+  display: none; align-items: center; justify-content: center; padding: 14px;
+}
+.modal-backdrop.open { display: flex; }
+.modal-card {
+  background: var(--surface); border-radius: var(--radius-lg); width: min(520px, 100%);
+  max-height: 88vh; overflow-y: auto; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.25);
+  animation: fadeUp .2s ease;
+}
+
 @keyframes fadeUp {
   from { opacity:0; transform:translateY(8px); }
   to   { opacity:1; transform:translateY(0); }
@@ -430,14 +564,27 @@ body {
 
 <!-- ─── Page: التقارير ─── -->
 <div class="page" id="page-reports">
-  <div class="section-title">📅 الفترة الزمنية</div>
-  <div class="filter-bar">
-    <button class="filter-btn active" onclick="filterReports('today',this)">اليوم</button>
-    <button class="filter-btn" onclick="filterReports('week',this)">الأسبوع</button>
-    <button class="filter-btn" onclick="filterReports('month',this)">الشهر</button>
-    <button class="filter-btn" onclick="filterReports('all',this)">الكل</button>
+  <div class="rpt-toolbar">
+    <div class="filter-bar" style="margin-bottom:0">
+      <button class="filter-btn active" data-period="today" onclick="filterReports('today',this)">اليوم</button>
+      <button class="filter-btn" data-period="week" onclick="filterReports('week',this)">الأسبوع</button>
+      <button class="filter-btn" data-period="month" onclick="filterReports('month',this)">الشهر</button>
+      <button class="filter-btn" data-period="all" onclick="filterReports('all',this)">الكل</button>
+    </div>
+    <div class="rpt-date-wrap">
+      <input type="date" id="rptFrom" class="rpt-date" title="من تاريخ" onchange="onReportDateChange()">
+      <span style="font-size:11px;color:var(--text-3)">←</span>
+      <input type="date" id="rptTo" class="rpt-date" title="إلى تاريخ" onchange="onReportDateChange()">
+      <button type="button" id="rptDateClear" class="rpt-btn-icon" onclick="clearReportDates()" style="display:none" title="مسح التاريخ">✕</button>
+      <button type="button" class="rpt-btn rpt-btn-csv" onclick="exportReportCSV()">⬇ CSV</button>
+    </div>
   </div>
-  <div id="reports-content"><div class="skeleton skel-card" style="height:200px"></div></div>
+  <div id="reports-content"><div class="skeleton skel-card" style="height:220px"></div></div>
+</div>
+
+<!-- ─── Modal: تفاصيل الفاتورة ─── -->
+<div class="modal-backdrop" id="saleDetailModal" onclick="if(event.target===this)closeSaleDetail()">
+  <div class="modal-card" id="saleDetailBody"></div>
 </div>
 
 <!-- ─── Page: ديون الزبائن ─── -->
@@ -487,8 +634,27 @@ body {
   }
   let _data = null; // cached full data
   let _reportPeriod = 'today';
+  let _reportFrom = '';
+  let _reportTo = '';
+  let _reportTab = 'invoices';
+  let _reportRowLimit = 50;
+  let _reportTopLimit = 50;
+  let _rptInvoiceQuery = '';
+  let _rptChartGran = 'daily';
+  let _urgentActiveTab = null;
+  let _urgentPage = 1;
+  let _deadPage = 1;
+  let _deadPageSize = 50;
   let _invFilter = 'all';
   let _debtFilter = 'all';
+
+  function fmtDec(n, d = 1) {
+    return Number(n || 0).toLocaleString('ar-DZ', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function simpleInvoiceNo(id) {
+    const n = Number(id);
+    return isFinite(n) ? (n % 1000000) : id;
+  }
 
   // ── utilities ────────────────────────────────────────────────────────────
   const cur = () => (_data?.currency) || 'DA';
@@ -500,12 +666,12 @@ body {
     return [t.getHours(), t.getMinutes(), t.getSeconds()].map(n => String(n).padStart(2,'0')).join(':');
   }
   function esc(s) {
-    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
-  function today() {
-    const d = new Date();
+  function _fmtDateStr(d) {
     return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   }
+  function today() { return _fmtDateStr(new Date()); }
   function thisMonth() { return today().slice(0,7); }
   // بداية الأسبوع = السبت (نفس منطق التطبيق: reports.js -> (getDay()+1)%7)
   function startOfWeek() {
@@ -515,28 +681,56 @@ body {
   // يمنع تصنيف فواتير قريبة من منتصف الليل ليوم خاطئ
   function localDateStr(iso) {
     if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return String(iso).slice(0, 10);
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const str = String(iso).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const d = new Date(str);
+    if (isNaN(d.getTime())) return str.slice(0, 10);
+    return _fmtDateStr(d);
   }
   // فلترة أي قائمة (مبيعات/مشتريات) حسب الفترة، بنفس تعريف الفترات المستعملة في التطبيق
-  function filterByPeriod(list, period, dateField) {
+  function filterByPeriod(list, period, dateField, from, to) {
     dateField = dateField || 'date';
-    const t = today(), m = thisMonth(), sw = startOfWeek();
+    const t = today(), m = thisMonth(), swStr = _fmtDateStr(startOfWeek());
     return (list || []).filter(x => {
-      const raw = x[dateField];
-      if (!raw) return false;
-      if (period === 'today') return localDateStr(raw) === t;
-      if (period === 'week')  return new Date(raw) >= sw;
-      if (period === 'month') return localDateStr(raw).slice(0, 7) === m;
+      const ld = localDateStr(x && x[dateField]);
+      if (!ld) return period === 'all' && !from && !to;
+      if (from && ld < from) return false;
+      if (to   && ld > to)   return false;
+      if (period === 'today') return ld === t;
+      if (period === 'week')  return ld >= swStr;
+      if (period === 'month') return ld.slice(0, 7) === m;
       return true; // all
     });
   }
   // خريطة اسم المنتج -> سعر التكلفة (لحساب الربح)
-  function _productCostMap() {
-    const map = {};
-    (_data?.products || []).forEach(p => { map[p.name] = p.costPrice || 0; });
-    return map;
+  function _productMaps() {
+    const byId = new Map(), byName = new Map();
+    (_data?.products || []).forEach(p => {
+      if (!p) return;
+      if (p.id != null) { byId.set(p.id, p); const n = Number(p.id); if (isFinite(n)) byId.set(n, p); }
+      if (p.name != null) byName.set(p.name, p);
+    });
+    return { byId, byName };
+  }
+  function _findProductAny(item, pMaps) {
+    if (!item || !pMaps) return undefined;
+    if (item.id != null) {
+      const hit = pMaps.byId.get(item.id) || pMaps.byId.get(Number(item.id));
+      if (hit) return hit;
+    }
+    return item.name != null ? pMaps.byName.get(item.name) : undefined;
+  }
+  function _dashIsRealItem(item) {
+    return !!(item && !(item.isManual && !item.isManualProduct) && !item.isInitialDebt);
+  }
+  function _dashLineTotal(item) {
+    return item.lineTotal !== undefined ? item.lineTotal : (item.price || 0) * (item.qty || item.weight || 1);
+  }
+  function _dashLineCost(item, pMaps) {
+    if (item.lineCost && item.lineCost > 0) return item.lineCost;
+    if (item.isManualProduct) return 0;
+    const p = _findProductAny(item, pMaps);
+    return (p && p.costPrice > 0) ? p.costPrice * (item.qty || item.weight || 1) : 0;
   }
 
   // ===== تقدير الربح للمنتجات التي ليس لها سعر شراء (مطابق لمنطق reports.js في التطبيق) =====
@@ -608,7 +802,7 @@ body {
   };
 
   // تفكيك فاتورة: جزء بتكلفة معروفة + جزء بدون تكلفة يُقدَّر ربحه (مطابق _saleBreakdown)
-  function _saleBreakdown(sale, costMap) {
+  function _saleBreakdown(sale, pMaps) {
     if (!sale || sale.isInitialDebt) return null;
     let knownCost = 0, manualOnly = 0, unknownRaw = 0, knownLines = 0, unknownLines = 0;
     const estManual = getProfitEstimateManual();
@@ -622,8 +816,9 @@ body {
       } else if (item.isManualProduct) {
         unknownRaw += lineVal; unknownLines++;
       } else {
-        const cp = costMap[item.name];
-        if (cp && cp > 0) { knownCost += cp * (item.qty || 1); knownLines++; }
+        const p = _findProductAny(item, pMaps);
+        const cp = p ? (p.costPrice || 0) : 0;
+        if (cp > 0) { knownCost += cp * (item.qty || item.weight || 1); knownLines++; }
         else { unknownRaw += lineVal; unknownLines++; }
       }
     });
@@ -640,29 +835,22 @@ body {
     };
   }
 
-  function saleProfitJs(sale, costMap) {
-    const b = _saleBreakdown(sale, costMap);
+  function saleProfitJs(sale, pMaps) {
+    const b = _saleBreakdown(sale, pMaps);
     if (!b) return null;
     const mode = getProfitEstimateMode();
     if (b.unknownLines > 0 && b.knownLines === 0 && mode === 'none') return null;
     const netCost = Math.max(0, b.knownCost - b.returnedCost);
     return (b.costedRev - netCost) + estimateProfitOnRevenue(b.unknownRev);
   }
+  function saleProfitIsEstimatedJs(sale, pMaps) {
+    const b = _saleBreakdown(sale, pMaps);
+    return !!(b && b.unknownLines > 0 && getProfitEstimateMode() !== 'none');
+  }
   // خسائر المخزون والمصاريف للفترة — نفس فلترة reports.js بالتطبيق (via filterByPeriod)
-  function _periodLossValue(period) {
-    return filterByPeriod(_data?.stockLosses, period)
-      .reduce((s, l) => s + (l.totalLoss || 0), 0);
-  }
-  function _periodExpensesValue(period) {
-    return filterByPeriod(_data?.expenses, period)
-      .reduce((s, e) => s + (e.amount || 0), 0);
-  }
-  // إحصائيات فترة موحّدة (تُستعمل في الرئيسية والتقارير معاً) — مصدر واحد للحقيقة
-  function computeStats(period) {
-    const costMap = _productCostMap();
-    // كل فواتير الفترة (شاملة الديون المبدئية) — تُستعمل فقط لحساب الدين، مطابقةً للتطبيق
-    const periodAll = filterByPeriod(_data?.sales, period);
-    // فواتير المبيعات الحقيقية فقط (بدون الديون المبدئية) — للمبيعات/الربح/المرتجعات
+  function computeStats(period, from, to) {
+    const pMaps = _productMaps();
+    const periodAll = filterByPeriod(_data?.sales, period, 'date', from, to);
     const filtered = periodAll.filter(s => !s.isInitialDebt);
     const revenue = filtered.reduce((s, x) => s + (x.total || 0), 0);
     const paid    = filtered.reduce((s, x) => s + (x.paid || 0), 0);
@@ -672,7 +860,7 @@ body {
     const estRate = getProfitEstimateRate();
     let costedRev = 0, knownCost = 0, unknownRev = 0, itemsWithCost = 0, itemsWithoutCost = 0;
     filtered.forEach(sale => {
-      const bd = _saleBreakdown(sale, costMap);
+      const bd = _saleBreakdown(sale, pMaps);
       if (!bd) return;
       costedRev += bd.costedRev;
       knownCost += Math.max(0, bd.knownCost - bd.returnedCost);
@@ -683,25 +871,145 @@ body {
     const knownProfit = costedRev - knownCost;
     const estProfit   = estimateProfitOnRevenue(unknownRev);
     const estCost     = estMode === 'none' ? 0 : (unknownRev - estProfit);
+    const realCost    = knownCost + estCost;
     const profitUnknown = estMode === 'none' && itemsWithoutCost > 0 && itemsWithCost === 0;
+    const profitPartial = itemsWithoutCost > 0 && !profitUnknown;
     const grossProfit = profitUnknown ? 0 : (knownProfit + estProfit);
     const isEstimated = estMode !== 'none' && itemsWithoutCost > 0;
+    const costCoverage = (itemsWithCost + itemsWithoutCost) > 0
+      ? Math.round((itemsWithCost / (itemsWithCost + itemsWithoutCost)) * 100) : 0;
 
-    // خسائر المخزون والمصاريف للفترة — نفس منطق netProfitAfterExp بالتطبيق
-    const lossValue     = _periodLossValue(period);
-    const expensesValue = _periodExpensesValue(period);
-    const profit = grossProfit - lossValue - expensesValue; // صافٍ، مطابق "Bénéfice net" بالتطبيق
-    // الدين: لفترة "الكل" نستعمل رصيد الزبائن التراكمي الفعلي (نفس صفحة الديون)،
-    // ولباقي الفترات نحسب دين كل فواتير الفترة شاملة الديون المبدئية (نفس منطق التطبيق تماماً)
-    const debt = period === 'all'
+    const losses        = filterByPeriod(_data?.stockLosses, period, 'date', from, to);
+    const expenses      = filterByPeriod(_data?.expenses, period, 'date', from, to);
+    const purchases     = filterByPeriod(_data?.purchases, period, 'date', from, to);
+    const lossValue     = losses.reduce((s, l) => s + (l.totalLoss || 0), 0);
+    const expensesValue = expenses.reduce((s, e) => s + (e.amount || 0), 0);
+    const purchTotal    = purchases.reduce((s, p) => s + (p.total || 0), 0);
+    const profit        = profitUnknown ? 0 : (grossProfit - lossValue - expensesValue);
+    const profitMargin  = (!profitUnknown && realCost > 0) ? ((grossProfit / realCost) * 100) : null;
+    const netMargin     = (!profitUnknown && realCost > 0) ? ((profit / realCost) * 100) : null;
+
+    const debt = (period === 'all' && !from && !to)
       ? (_data?.customers || []).reduce((s, c) => s + Math.max(0, c.debt || 0), 0)
       : periodAll.reduce((s, x) => s + Math.max(0, (x.total || 0) - (x.paid || 0)), 0);
     return {
-      filtered, revenue, paid, returns, profit, grossProfit,
-      knownProfit, estProfit, estCost, costedRev, unknownRev,
-      itemsWithCost, itemsWithoutCost, estMode, estRate, isEstimated, profitUnknown,
-      lossValue, expensesValue, debt, count: filtered.length
+      pMaps, periodAll, filtered, revenue, paid, returns, profit, grossProfit,
+      knownProfit, estProfit, estCost, realCost, costedRev, unknownRev,
+      itemsWithCost, itemsWithoutCost, costCoverage, estMode, estRate,
+      isEstimated, profitUnknown, profitPartial, profitMargin, netMargin,
+      losses, expenses, purchTotal, lossValue, expensesValue, debt, count: filtered.length
     };
+  }
+
+  // ── analytics engine (matching desktop analytics-core.js) ────────────────
+  function computeInventoryValueAndProfit() {
+    let inventoryCost = 0, inventoryPotentialProfit = 0;
+    (_data?.products || []).forEach(p => {
+      const stock = p.stock || 0, cost = p.costPrice || 0, price = p.price || 0;
+      if (stock > 0 && cost > 0) {
+        inventoryCost += cost * stock;
+        inventoryPotentialProfit += (price - cost) * stock;
+      }
+    });
+    return { inventoryCost, inventoryPotentialProfit };
+  }
+  function computeInventorySnapshot() {
+    const stockOut = [], negativeStock = [], lowStock = [];
+    (_data?.products || []).forEach(p => {
+      const st = p.stock || 0;
+      if (st < 0) negativeStock.push(p);
+      else if (st === 0) stockOut.push(p);
+      else if (st <= (p.minStock || 5)) lowStock.push(p);
+    });
+    return { stockOut, negativeStock, lowStock };
+  }
+  function _buildProductAgg(filteredSales, pMaps) {
+    const map = {};
+    filteredSales.filter(s => !s.isInitialDebt).forEach(sale => {
+      (sale.items || []).forEach(item => {
+        if (!_dashIsRealItem(item) || item.isManualProduct) return;
+        const p = _findProductAny(item, pMaps);
+        if (!p) return;
+        const key = item.name;
+        if (!map[key]) {
+          map[key] = { id: p.id, name: item.name, category: p.category || 'عام', qty: 0, revenue: 0, cost: 0, profitKnown: 0, hasCost: false };
+        }
+        const qty = item.qty || item.weight || 1;
+        const total = _dashLineTotal(item);
+        const cost = _dashLineCost(item, pMaps);
+        map[key].qty += qty;
+        map[key].revenue += total;
+        map[key].cost += cost;
+        if (cost > 0) { map[key].profitKnown += (total - cost); map[key].hasCost = true; }
+      });
+    });
+    return map;
+  }
+  function computePurchaseSuggestions({ targetDays = 21, safetyBuffer = 1.10, minSampleSize = 5 } = {}) {
+    const realSales = (_data?.sales || []).filter(s => !s.isInitialDebt && s.date);
+    if (!realSales.length) return { urgent: [], sufficient: [] };
+    const pMaps = _productMaps();
+    const dates = realSales.map(s => localDateStr(s.date)).filter(Boolean).sort();
+    if (!dates.length) return { urgent: [], sufficient: [] };
+    const minDate = new Date(dates[0] + 'T00:00:00');
+    const maxDate = new Date(dates[dates.length - 1] + 'T00:00:00');
+    const totalDays = Math.max(1, Math.round((maxDate - minDate) / 86400000) + 1);
+    const cutoff30 = new Date(maxDate);
+    cutoff30.setDate(cutoff30.getDate() - 30);
+    const cutoff30Str = _fmtDateStr(cutoff30);
+
+    const soldTotal = {}, soldRecent = {};
+    realSales.forEach(sale => {
+      const sd = localDateStr(sale.date);
+      (sale.items || []).forEach(item => {
+        if (!_dashIsRealItem(item)) return;
+        const p = _findProductAny(item, pMaps);
+        if (!p) return;
+        const qty = item.qty || item.weight || 1;
+        soldTotal[p.id] = (soldTotal[p.id] || 0) + qty;
+        if (sd >= cutoff30Str) soldRecent[p.id] = (soldRecent[p.id] || 0) + qty;
+      });
+    });
+
+    const urgent = [], sufficient = [];
+    (_data?.products || []).forEach(p => {
+      const totalSold = soldTotal[p.id] || 0;
+      if (totalSold <= 0) return;
+      const longVelocity  = totalSold / totalDays;
+      const shortVelocity = (soldRecent[p.id] || 0) / 30;
+      const velocity = shortVelocity * 0.65 + longVelocity * 0.35;
+      const stock = p.stock || 0, minStock = p.minStock || 5;
+      const daysLeft = velocity > 0 ? stock / velocity : Infinity;
+      const needsOrder = stock <= minStock || daysLeft <= targetDays;
+      const suggestedQty = Math.max(0, Math.ceil(velocity * targetDays * safetyBuffer - stock));
+      const margin = p.price > 0 ? Number((((p.price - (p.costPrice || 0)) / p.price) * 100).toFixed(1)) : null;
+      const impactScore = velocity * (p.price || 0);
+      let trend = 'stable';
+      if (longVelocity > 0) {
+        if (shortVelocity >= longVelocity * 1.3) trend = 'up';
+        else if (shortVelocity <= longVelocity * 0.7) trend = 'down';
+      }
+      const entry = {
+        id: p.id, name: p.name, category: p.category || 'عام',
+        dailyVelocity: Number(velocity.toFixed(2)), stock, minStock,
+        daysLeft: isFinite(daysLeft) ? Math.round(daysLeft) : null,
+        suggestedQty, impactScore, trend, margin,
+        lowConfidence: totalSold < minSampleSize,
+        recentlyActive: (soldRecent[p.id] || 0) > 0,
+      };
+      if (needsOrder && suggestedQty > 0) {
+        const urgency = (stock <= 0 && !entry.recentlyActive) ? 'watch'
+          : stock <= 0 ? 'critical'
+          : daysLeft <= 3 ? 'high' : daysLeft <= 7 ? 'medium' : 'low';
+        urgent.push({ ...entry, urgency });
+      } else {
+        sufficient.push({ ...entry, urgency: 'ok' });
+      }
+    });
+    const order = { critical: 0, high: 1, medium: 2, low: 3, watch: 4 };
+    urgent.sort((a, b) => order[a.urgency] - order[b.urgency] || b.impactScore - a.impactScore);
+    sufficient.sort((a, b) => b.impactScore - a.impactScore);
+    return { urgent, sufficient };
   }
 
   // ── navigation ───────────────────────────────────────────────────────────
@@ -1600,38 +1908,761 @@ body {
   // ══════════════════════════════════════════════════════════════════════════
   // PAGE: التقارير
   // ══════════════════════════════════════════════════════════════════════════
+  let _lastRptCtx = null;
+
   window.filterReports = (period, btn) => {
     _reportPeriod = period;
+    _reportFrom = '';
+    _reportTo = '';
+    const fEl = document.getElementById('rptFrom'), tEl = document.getElementById('rptTo'), cEl = document.getElementById('rptDateClear');
+    if (fEl) fEl.value = '';
+    if (tEl) tEl.value = '';
+    if (cEl) cEl.style.display = 'none';
+    _reportRowLimit = 50;
+    _reportTopLimit = 50;
+    _deadPage = 1;
+    _urgentPage = 1;
     document.querySelectorAll('#page-reports .filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    if (btn) btn.classList.add('active');
     if (_data) renderReports();
   };
 
-  function renderReports() {
-    const d = _data;
+  window.onReportDateChange = () => {
+    const fEl = document.getElementById('rptFrom'), tEl = document.getElementById('rptTo'), cEl = document.getElementById('rptDateClear');
+    _reportFrom = fEl?.value || '';
+    _reportTo   = tEl?.value || '';
+    if (_reportFrom || _reportTo) {
+      _reportPeriod = 'all';
+      document.querySelectorAll('#page-reports .filter-btn').forEach(b => b.classList.toggle('active', b.dataset.period === 'all'));
+      if (cEl) cEl.style.display = 'inline-block';
+    } else if (cEl) {
+      cEl.style.display = 'none';
+    }
+    _reportRowLimit = 50;
+    _reportTopLimit = 50;
+    _deadPage = 1;
+    _urgentPage = 1;
+    if (_data) renderReports();
+  };
+
+  window.clearReportDates = () => {
+    const btn = document.querySelector('#page-reports .filter-btn[data-period="today"]');
+    window.filterReports('today', btn);
+  };
+
+  window.switchReportTab = (tab) => {
+    _reportTab = tab;
+    if (_lastRptCtx) _renderReportTabShell();
+  };
+
+  window.onRptInvoiceSearch = (val) => {
+    _rptInvoiceQuery = String(val || '').trim();
+    _reportRowLimit = 50;
+    const wrap = document.getElementById('rptInvTableWrap');
+    if (wrap && _lastRptCtx) wrap.innerHTML = _buildInvoicesTableHtml(_lastRptCtx);
+  };
+
+  window.showMoreRptRows = () => {
+    _reportRowLimit += 200;
+    const wrap = document.getElementById('rptInvTableWrap');
+    if (wrap && _lastRptCtx) wrap.innerHTML = _buildInvoicesTableHtml(_lastRptCtx);
+  };
+
+  window.showMoreTopRows = () => {
+    _reportTopLimit += 100;
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx) body.innerHTML = _buildTopTabHtml(_lastRptCtx);
+  };
+
+  window.setRptChartGran = (g) => {
+    _rptChartGran = g;
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'advanced') body.innerHTML = _buildAdvancedTabHtml(_lastRptCtx);
+  };
+
+  window.toggleUrgentTab = (tab) => {
+    _urgentActiveTab = _urgentActiveTab === tab ? null : tab;
+    _urgentPage = 1;
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'urgent') body.innerHTML = _buildUrgentTabHtml(_lastRptCtx);
+  };
+
+  window.goUrgentPage = (p) => {
+    _urgentPage = Math.max(1, p);
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'urgent') body.innerHTML = _buildUrgentTabHtml(_lastRptCtx);
+  };
+
+  window.goDeadPage = (p) => {
+    _deadPage = Math.max(1, p);
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'dead') body.innerHTML = _buildDeadTabHtml(_lastRptCtx);
+  };
+
+  window.setDeadPageSize = (sz) => {
+    _deadPageSize = parseInt(sz, 10) || 50;
+    _deadPage = 1;
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'dead') body.innerHTML = _buildDeadTabHtml(_lastRptCtx);
+  };
+
+  window.closeSaleDetail = () => {
+    document.getElementById('saleDetailModal')?.classList.remove('open');
+  };
+
+  window.showSaleDetail = (saleId) => {
+    const s = (_data?.sales || []).find(x => String(x.id) === String(saleId));
+    const modal = document.getElementById('saleDetailModal');
+    const body  = document.getElementById('saleDetailBody');
+    if (!s || !modal || !body) return;
     const C = cur();
-    const allPurchases = d.purchases || [];
-    const stats = computeStats(_reportPeriod);
-    const { filtered, revenue, paid, debt, returns, profit, count } = stats;
+    const pMaps = _lastRptCtx ? _lastRptCtx.stats.pMaps : _productMaps();
+    const origTotal = (s.originalTotal && s.originalTotal > s.total) ? s.originalTotal : ((s.total || 0) + (s.returnedTotal || 0));
+    const returned  = s.returnedTotal || 0;
+    const netTotal  = s.total || 0;
+    const netPaid   = Math.max(0, (s.paid || 0) - returned);
+    const profit    = saleProfitJs(s, pMaps);
+    const isEst     = saleProfitIsEstimatedJs(s, pMaps);
+    const customer  = (s.customer === 'نقدي' || s.customer === 'cash' || !s.customer) ? 'زبون نقدي' : s.customer;
+    const payLabel  = netPaid >= netTotal ? 'نقدي' : netPaid > 0 ? 'جزئي' : 'آجل (دين)';
 
-    // top products
-    const productSales = {};
-    filtered.forEach(s => {
-      (s.items||[]).forEach(item => {
-        if (!item.name) return;
-        if (!productSales[item.name]) productSales[item.name] = { qty:0, rev:0 };
-        productSales[item.name].qty += item.qty || 0;
-        productSales[item.name].rev += item.lineTotal || (item.price*item.qty) || 0;
-      });
+    const itemsHtml = (s.items || []).map(i => {
+      const isAdj = !!i.isManual;
+      const qty   = i.qty || i.weight || 1;
+      const sub   = isAdj ? (i.price || 0) : (i.lineTotal !== undefined ? i.lineTotal : (i.price || 0) * qty);
+      return `<tr>
+        <td style="font-weight:700;color:${isAdj ? '#b71c1c' : '#1e3a8a'}">${esc(i.name || '—')}</td>
+        <td style="text-align:center;color:var(--text-2)">${isAdj ? '—' : esc(qty + (i.unit ? ' ' + i.unit : ''))}</td>
+        <td style="text-align:center">${fmt(i.price)}</td>
+        <td style="text-align:left;font-weight:800;color:${isAdj ? '#b71c1c' : '#1e3a8a'}">${fmt(sub)} ${C}</td>
+      </tr>`;
+    }).join('');
+
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;gap:8px">
+        <div>
+          <div style="font-size:19px;font-weight:900;color:#1e3a8a">#${simpleInvoiceNo(s.id)}</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px">📅 ${esc(localDateStr(s.date) || s.date || '—')}${s.time ? ' · 🕒 ' + esc(s.time) : ''}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="badge ${netPaid >= netTotal ? 'badge-green' : 'badge-red'}">${netPaid >= netTotal ? 'مدفوع' : 'دين'}</span>
+          <button type="button" class="rpt-btn-icon" onclick="closeSaleDetail()">✕</button>
+        </div>
+      </div>
+      <div class="rpt-inv-grid" style="margin-bottom:12px">
+        <div style="background:var(--bg);border-radius:10px;padding:9px 12px">
+          <div style="font-size:11px;color:var(--text-3)">الزبون</div>
+          <div style="font-weight:800;color:#1e3a8a;margin-top:2px">👤 ${esc(customer)}</div>
+        </div>
+        <div style="background:var(--bg);border-radius:10px;padding:9px 12px">
+          <div style="font-size:11px;color:var(--text-3)">طريقة الدفع</div>
+          <div style="font-weight:800;color:#15803d;margin-top:2px">${payLabel}</div>
+        </div>
+      </div>
+      <div class="tbl-wrap" style="margin-bottom:12px">
+        <table class="rpt-tbl">
+          <thead><tr><th>المنتج</th><th style="text-align:center">الكمية</th><th style="text-align:center">السعر</th><th style="text-align:left">الإجمالي</th></tr></thead>
+          <tbody>${itemsHtml || '<tr><td colspan="4" style="text-align:center;color:var(--text-3);padding:14px">لا توجد أصناف</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${s.discount > 0 ? `<div style="font-size:12px;color:#b91c1c;margin-bottom:8px;font-weight:700">🏷 تخفيض الفاتورة: −${fmt(s.discount)} ${C}</div>` : ''}
+      <div style="background:var(--bg);border-radius:10px;padding:11px 14px;font-size:13px">
+        <div class="summary-row"><span class="s-key">الإجمالي</span><span class="s-v">${fmt(origTotal)} ${C}</span></div>
+        <div class="summary-row"><span class="s-key" style="color:#15803d">المدفوع</span><span class="s-v" style="color:#15803d">${fmt(netPaid)} ${C}</span></div>
+        ${netPaid < netTotal ? `<div class="summary-row"><span class="s-key" style="color:#b91c1c">المتبقي (دين)</span><span class="s-v" style="color:#b91c1c">${fmt(netTotal - netPaid)} ${C}</span></div>` : ''}
+        ${profit !== null ? `<div class="summary-row"><span class="s-key">صافي الربح</span><span class="s-v" style="color:${profit >= 0 ? '#15803d' : '#b91c1c'}">${isEst ? '~ ' : ''}${fmt(profit)} ${C}</span></div>` : ''}
+      </div>
+      ${returned > 0 ? `<div class="rpt-banner warn" style="margin-top:10px;margin-bottom:0">↩ مرتجع من الفاتورة: <strong>${fmt(returned)} ${C}</strong></div>` : ''}`;
+    modal.classList.add('open');
+  };
+
+  window.exportReportCSV = () => {
+    if (!_data) return;
+    const stats = _lastRptCtx ? _lastRptCtx.stats : computeStats(_reportPeriod, _reportFrom, _reportTo);
+    const csvCell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    let csv = ['رقم الفاتورة','التاريخ','الزبون','الإجمالي','المدفوع','المرتجع','الربح','الحالة'].map(csvCell).join(',') + '\n';
+    stats.filtered.forEach(s => {
+      const p = saleProfitJs(s, stats.pMaps);
+      const st = (s.paid || 0) >= (s.total || 0) ? 'مدفوع' : 'دين';
+      csv += [
+        simpleInvoiceNo(s.id), localDateStr(s.date) || s.date || '', s.customer || 'نقدي',
+        s.total || 0, s.paid || 0, s.returnedTotal || 0,
+        p !== null ? Math.round(p) : '', st
+      ].map(csvCell).join(',') + '\n';
     });
-    const topProducts = Object.entries(productSales)
-      .sort((a,b) => b[1].rev - a[1].rev).slice(0, 5);
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'تقرير-مبيعات-' + today() + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
 
-    // filter purchases too (بنفس تعريف الفترات الموحّد)
-    const filtPurch = filterByPeriod(allPurchases, _reportPeriod);
-    const purchTotal = filtPurch.reduce((s,p) => s + (p.total||0), 0);
+  function _miniStat(ico, bg, color, lbl, val, sub) {
+    return `<div class="rpt-stat-mini">
+      <div class="m-ico" style="background:${bg}">${ico}</div>
+      <div style="min-width:0;flex:1">
+        <div class="m-lbl">${lbl}</div>
+        <div class="m-val" style="color:${color}">${val}</div>
+        ${sub ? `<div class="m-sub">${sub}</div>` : ''}
+      </div>
+    </div>`;
+  }
 
-    const periodLabel = { today:'اليوم', week:'هذا الأسبوع', month:'هذا الشهر', all:'كل الوقت' }[_reportPeriod];
+  function _fmtShort(n) {
+    const abs = Math.abs(n || 0);
+    if (abs >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+    if (abs >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+    return String(Math.round(n || 0));
+  }
+
+  function _svgVerticalBars(items, barColor, C) {
+    if (!items || !items.length) {
+      return '<div class="empty-state" style="padding:18px"><p>لا توجد بيانات للعرض</p></div>';
+    }
+    const maxVal = Math.max(...items.map(x => x.value), 1);
+    const barW = items.length > 14 ? 34 : 46;
+    const gap  = 12;
+    const padL = 12, padR = 12, padT = 22, padB = 34, chartH = 120;
+    const svgW = Math.max(320, padL + padR + items.length * (barW + gap));
+    const svgH = padT + chartH + padB;
+    let bars = '', labels = '';
+    items.forEach((it, idx) => {
+      const x = padL + idx * (barW + gap);
+      const h = Math.max(it.value > 0 ? 4 : 0, Math.round((it.value / maxVal) * chartH));
+      const y = padT + chartH - h;
+      const op = (0.35 + (it.value / maxVal) * 0.65).toFixed(2);
+      const tip = `${it.label}: ${fmt(it.value)} ${C}${it.sub ? ' (' + it.sub + ')' : ''}`;
+      bars += `<g><title>${esc(tip)}</title>
+        <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="5" fill="${barColor}" opacity="${op}"/>
+        ${it.value > 0 ? `<text x="${x + barW/2}" y="${y - 5}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">${esc(_fmtShort(it.value))}</text>` : ''}
+      </g>`;
+      labels += `<text x="${x + barW/2}" y="${padT + chartH + 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">${esc(it.label)}</text>`;
+      if (it.sub) {
+        labels += `<text x="${x + barW/2}" y="${padT + chartH + 28}" text-anchor="middle" font-size="9" fill="#94a3b8">${esc(it.sub)}</text>`;
+      }
+    });
+    return `<div style="overflow-x:auto"><svg viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" style="display:block;min-width:100%">
+      <line x1="${padL}" y1="${padT + chartH}" x2="${svgW - padR}" y2="${padT + chartH}" stroke="#e2e8f0" stroke-width="1.5"/>
+      ${bars}${labels}
+    </svg></div>`;
+  }
+
+  function _svgDonutHtml(paid, debt, realCost, C) {
+    const segs = [
+      { label: 'المقبوضات', value: Math.max(0, paid), color: '#10B981' },
+      { label: 'الديون',    value: Math.max(0, debt), color: '#EF4444' },
+      { label: 'التكلفة',   value: Math.max(0, realCost), color: '#F59E0B' },
+    ];
+    const total = segs.reduce((s, x) => s + x.value, 0);
+    if (!(total > 0)) return '<div class="empty-state" style="padding:18px"><p>لا توجد بيانات كافية</p></div>';
+    const r = 42, cx = 56, cy = 56, circ = 2 * Math.PI * r;
+    let offset = 0, circles = '';
+    segs.forEach(seg => {
+      if (seg.value <= 0) return;
+      const len = (seg.value / total) * circ;
+      circles += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${seg.color}" stroke-width="15" stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`;
+      offset += len;
+    });
+    const legend = segs.map(seg => {
+      const pct = Math.round((seg.value / total) * 100);
+      return `<div class="donut-leg-item">
+        <span style="display:flex;align-items:center;gap:6px;color:var(--text-2)"><span class="donut-dot" style="background:${seg.color}"></span>${seg.label} (${pct}%)</span>
+        <strong style="color:${seg.color}">${fmt(seg.value)} ${C}</strong>
+      </div>`;
+    }).join('');
+    return `<div class="donut-row">
+      <svg width="112" height="112" viewBox="0 0 112 112" style="flex-shrink:0">${circles}</svg>
+      <div class="donut-legend">${legend}</div>
+    </div>`;
+  }
+
+  function _catChartHtml(catAgg, C) {
+    if (!catAgg.length) return '<div class="empty-state" style="padding:18px"><p>لا توجد مبيعات في هذه الفترة</p></div>';
+    const palette = ['#2B5CE6','#10B981','#F59E0B','#EF4444','#8B5CF6','#0D9488','#EC4899'];
+    const total = catAgg.reduce((s, x) => s + Math.max(0, x.revenue), 0) || 1;
+    const maxRev = Math.max(...catAgg.map(x => x.revenue), 1);
+    return catAgg.slice(0, 7).map((c, idx) => {
+      const w = Math.max(2, Math.round((c.revenue / maxRev) * 100));
+      const pct = Math.round((c.revenue / total) * 100);
+      const col = palette[idx % palette.length];
+      return `<div class="progress-item">
+        <div class="progress-labels">
+          <span style="font-weight:700;color:var(--text)">${esc(c.category)} <small style="color:var(--text-3)">(${pct}%)</small></span>
+          <span>${fmt(c.revenue)} ${C}</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${w}%;background:${col}"></div></div>
+      </div>`;
+    }).join('');
+  }
+
+  function _buildInvoicesTableHtml(ctx) {
+    const { stats, C } = ctx;
+    const q = _rptInvoiceQuery;
+    const list = q
+      ? stats.filtered.filter(s => String(simpleInvoiceNo(s.id)).includes(q) || String(s.id).includes(q))
+      : stats.filtered;
+    if (!list.length) {
+      return '<div class="empty-state" style="padding:20px"><p>لا توجد فواتير مطابقة</p></div>';
+    }
+    const lim = Math.min(_reportRowLimit, list.length);
+    const rows = list.slice(0, lim).map(s => {
+      const orig = (s.originalTotal && s.originalTotal > s.total) ? s.originalTotal : ((s.total || 0) + (s.returnedTotal || 0));
+      const ret  = s.returnedTotal || 0;
+      const p    = saleProfitJs(s, stats.pMaps);
+      const est  = p !== null && saleProfitIsEstimatedJs(s, stats.pMaps);
+      const cust = (s.customer === 'نقدي' || s.customer === 'cash' || !s.customer) ? 'زبون نقدي' : s.customer;
+      const itemsCnt = (s.items || []).filter(i => !i.isManual).length;
+      const paidOk = (s.paid || 0) >= orig;
+      return `<tr class="clickable" onclick="showSaleDetail(${s.id})">
+        <td style="font-weight:800;color:var(--text-3);white-space:nowrap">#${simpleInvoiceNo(s.id)}${(s.hasReturn || ret > 0) ? ' <span class="badge badge-orange" style="font-size:10px;padding:1px 6px">مرتجع</span>' : ''}</td>
+        <td style="color:var(--text-2);white-space:nowrap">${esc(localDateStr(s.date) || s.date || '—')}</td>
+        <td style="font-weight:700">${esc(cust)}</td>
+        <td style="text-align:center">${itemsCnt}</td>
+        <td style="font-weight:800;color:#1e3a8a;white-space:nowrap">${fmt(orig)}</td>
+        <td style="font-weight:700;color:#15803d;white-space:nowrap">${fmt(s.paid || 0)}</td>
+        <td style="font-weight:700;color:#7e22ce;white-space:nowrap">${ret > 0 ? fmt(ret) : '—'}</td>
+        <td style="font-weight:800;color:${p !== null ? (p >= 0 ? '#15803d' : '#b91c1c') : '#9ca3af'};white-space:nowrap">${p !== null ? ((est ? '~ ' : '') + fmt(p)) : '؟'}</td>
+        <td><span class="badge ${paidOk ? 'badge-green' : 'badge-red'}">${paidOk ? 'مدفوع' : 'دين'}</span></td>
+      </tr>`;
+    }).join('');
+    const rest = list.length - lim;
+    return `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr><th>#</th><th>التاريخ</th><th>الزبون</th><th style="text-align:center">الأصناف</th><th>الإجمالي</th><th>المدفوع</th><th>مُرجَع</th><th>الربح</th><th>الحالة</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${rest > 0 ? `<div class="pager-row"><button class="pager-btn" onclick="showMoreRptRows()">عرض المزيد (+${rest}) ▾</button><span style="color:var(--text-3)">${lim} / ${list.length}</span></div>` : ''}`;
+  }
+
+  function _buildInvoicesTabHtml(ctx) {
+    return `<input type="text" class="rpt-search" value="${esc(_rptInvoiceQuery)}" placeholder="🧾 بحث برقم الفاتورة..." inputmode="numeric" oninput="onRptInvoiceSearch(this.value)">
+      <div id="rptInvTableWrap">${_buildInvoicesTableHtml(ctx)}</div>`;
+  }
+
+  function _buildTopTabHtml(ctx) {
+    const { prodListByQty, C } = ctx;
+    if (!prodListByQty.length) return '<div class="empty-state" style="padding:20px"><p>لا توجد مبيعات منتجات في هذه الفترة</p></div>';
+    const maxQty = prodListByQty[0].qty || 1;
+    const lim = Math.min(_reportTopLimit, prodListByQty.length);
+    const rows = prodListByQty.slice(0, lim).map((p, idx) => {
+      const rank = idx + 1;
+      const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : rank;
+      const barW = Math.round((p.qty / maxQty) * 100);
+      return `<tr>
+        <td style="text-align:center;font-weight:800;font-size:${rank <= 3 ? '16' : '12'}px">${medal}</td>
+        <td>
+          <div style="font-weight:700;color:#1e3a8a">${esc(p.name)}</div>
+          <div class="progress-bar" style="height:5px;margin-top:4px"><div class="progress-fill fill-blue" style="width:${barW}%"></div></div>
+        </td>
+        <td style="color:var(--text-2)">${esc(p.category)}</td>
+        <td style="text-align:center;font-weight:800;color:#1e3a8a">${fmt(p.qty)}</td>
+        <td style="font-weight:700;color:#15803d;white-space:nowrap">${fmt(p.revenue)} ${C}</td>
+        <td style="font-weight:700;color:${p.hasCost ? '#15803d' : '#9ca3af'};white-space:nowrap">${p.hasCost ? fmt(p.profitKnown) + ' ' + C : '—'}</td>
+      </tr>`;
+    }).join('');
+    const rest = prodListByQty.length - lim;
+    return `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr><th style="text-align:center">#</th><th>المنتج</th><th>الفئة</th><th style="text-align:center">الكمية</th><th>الإيراد</th><th>الربح</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${rest > 0 ? `<div class="pager-row"><button class="pager-btn" onclick="showMoreTopRows()">عرض المزيد (+${rest}) ▾</button><span style="color:var(--text-3)">${lim} / ${prodListByQty.length}</span></div>` : ''}`;
+  }
+
+  function _buildLossesTabHtml(ctx) {
+    const { stats, C } = ctx;
+    const losses = stats.losses;
+    const labels = { broken: 'كسر', expired: 'منتهي الصلاحية', missing: 'عجز / نقص', theft: 'سرقة' };
+    const colors = { broken: '#dc2626', expired: '#d97706', missing: '#1e3a8a', theft: '#7e22ce' };
+    const header = `<div style="margin-bottom:10px"><span class="badge badge-red" style="font-size:12px;padding:5px 12px">إجمالي الخسائر: ${fmt(stats.lossValue)} ${C} (${losses.length})</span></div>`;
+    if (!losses.length) return header + '<div class="empty-state" style="padding:18px"><p>✓ لا توجد خسائر مسجلة في هذه الفترة</p></div>';
+    const rows = losses.map(l => {
+      const col = colors[l.lossType] || '#475569';
+      return `<tr>
+        <td style="color:var(--text-3);white-space:nowrap">${esc(localDateStr(l.date) || l.date || '—')}</td>
+        <td style="font-weight:700;color:#1e3a8a">${esc(l.productName || '—')}</td>
+        <td><span class="badge" style="background:${col}1a;color:${col}">${esc(labels[l.lossType] || l.lossType || '—')}</span></td>
+        <td style="text-align:center;font-weight:700">${l.qty || 0}</td>
+        <td style="font-weight:800;color:#b91c1c;white-space:nowrap">${l.totalLoss > 0 ? fmt(l.totalLoss) + ' ' + C : '—'}</td>
+        <td style="color:var(--text-2)">${esc(l.user || '—')}</td>
+        <td style="color:var(--text-2)">${esc(l.note || '—')}</td>
+      </tr>`;
+    }).join('');
+    return header + `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr><th>التاريخ</th><th>المنتج</th><th>النوع</th><th style="text-align:center">الكمية</th><th>القيمة</th><th>المستخدم</th><th>ملاحظة</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+  }
+
+  function _buildExpensesTabHtml(ctx) {
+    const { stats, C } = ctx;
+    const exps = stats.expenses;
+    const byCat = {};
+    exps.forEach(e => { const cat = e.category || 'أخرى'; byCat[cat] = (byCat[cat] || 0) + (e.amount || 0); });
+    const pills = Object.entries(byCat).sort((a, b) => b[1] - a[1])
+      .map(([cat, amt]) => `<span class="badge badge-orange">${esc(cat)}: ${fmt(amt)} ${C}</span>`).join('');
+    const header = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <span class="badge" style="background:#efebe9;color:#5d4037;font-size:12px;padding:5px 12px">إجمالي المصاريف: ${fmt(stats.expensesValue)} ${C} (${exps.length})</span>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">${pills}</div>
+    </div>`;
+    if (!exps.length) return header + '<div class="empty-state" style="padding:18px"><p>لا توجد مصاريف مسجلة في هذه الفترة</p></div>';
+    const rows = exps.map(e => `<tr>
+      <td style="color:var(--text-3)">#${e.id}</td>
+      <td style="color:var(--text-2);white-space:nowrap">${esc(localDateStr(e.date) || e.date || '—')}</td>
+      <td><span class="badge" style="background:#efebe9;color:#5d4037">${esc(e.category || 'أخرى')}</span></td>
+      <td>${esc(e.description || '—')}</td>
+      <td style="font-weight:800;color:#b91c1c;white-space:nowrap">${fmt(e.amount || 0)} ${C}</td>
+    </tr>`).join('');
+    return header + `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr><th>#</th><th>التاريخ</th><th>الفئة</th><th>الوصف</th><th>المبلغ</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td colspan="4">المجموع</td><td style="color:#b91c1c">${fmt(stats.expensesValue)} ${C}</td></tr></tfoot>
+    </table></div>`;
+  }
+
+  function _buildAdvancedTabHtml(ctx) {
+    const { stats, prodListAll, C } = ctx;
+    const realAll = (_data?.sales || []).filter(s => !s.isInitialDebt);
+    const now = new Date();
+    const sw = startOfWeek();
+    const swStr = _fmtDateStr(sw);
+    const lwDate = new Date(sw); lwDate.setDate(lwDate.getDate() - 7);
+    const lwStr = _fmtDateStr(lwDate);
+    const tmStr = today().slice(0, 7);
+    const lmStr = _fmtDateStr(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7);
+
+    const sumTot = arr => arr.reduce((s, x) => s + (x.total || 0), 0);
+    const twS = realAll.filter(s => localDateStr(s.date) >= swStr);
+    const lwS = realAll.filter(s => { const ld = localDateStr(s.date); return ld >= lwStr && ld < swStr; });
+    const tmS = realAll.filter(s => localDateStr(s.date).slice(0, 7) === tmStr);
+    const lmS = realAll.filter(s => localDateStr(s.date).slice(0, 7) === lmStr);
+    const tw = sumTot(twS), lw = sumTot(lwS), tm = sumTot(tmS), lm = sumTot(lmS);
+    const pctTag = (curr, prev) => {
+      if (prev <= 0) return '';
+      const pct = Math.round(((curr - prev) / prev) * 100);
+      const col = curr >= prev ? '#15803d' : '#b91c1c';
+      return `<div style="font-size:11px;font-weight:800;color:${col};margin-top:4px">${pct >= 0 ? '+' : ''}${pct}% مقابل الفترة السابقة (${fmt(prev)} ${C})</div>`;
+    };
+    const cmpHtml = `<div class="rpt-compare-grid">
+      <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:12px">
+        <div style="font-size:11px;color:var(--text-3)">هذا الأسبوع</div>
+        <div style="font-size:17px;font-weight:900;color:#4c1d95">${fmt(tw)} ${C}</div>
+        <div style="font-size:11px;color:var(--text-2)">${twS.length} فاتورة</div>${pctTag(tw, lw)}
+      </div>
+      <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:12px">
+        <div style="font-size:11px;color:var(--text-3)">هذا الشهر</div>
+        <div style="font-size:17px;font-weight:900;color:#4c1d95">${fmt(tm)} ${C}</div>
+        <div style="font-size:11px;color:var(--text-2)">${tmS.length} فاتورة</div>${pctTag(tm, lm)}
+      </div>
+      <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;padding:12px">
+        <div style="font-size:11px;color:var(--text-3)">الفترة المحددة</div>
+        <div style="font-size:17px;font-weight:900;color:#1e3a8a">${fmt(stats.revenue)} ${C}</div>
+        <div style="font-size:11px;color:var(--text-2)">${stats.count} فاتورة</div>
+      </div>
+    </div>`;
+
+    // 2. Daily / Weekly / Monthly chart
+    const buckets = {};
+    stats.filtered.forEach(s => {
+      const ld = localDateStr(s.date);
+      if (!ld) return;
+      let key = ld;
+      if (_rptChartGran === 'monthly') key = ld.slice(0, 7);
+      else if (_rptChartGran === 'weekly') {
+        const dt = new Date(ld + 'T00:00:00');
+        if (isNaN(dt.getTime())) return;
+        dt.setDate(dt.getDate() - ((dt.getDay() + 1) % 7));
+        key = _fmtDateStr(dt);
+      }
+      buckets[key] = (buckets[key] || 0) + (s.total || 0);
+    });
+    const perfItems = Object.keys(buckets).sort().slice(-30).map(k => ({
+      label: _rptChartGran === 'monthly' ? k : k.slice(5),
+      value: buckets[k]
+    }));
+    const granHtml = `<div class="gran-pills">
+      <button class="gran-btn ${_rptChartGran === 'daily' ? 'active' : ''}" onclick="setRptChartGran('daily')">يومي</button>
+      <button class="gran-btn ${_rptChartGran === 'weekly' ? 'active' : ''}" onclick="setRptChartGran('weekly')">أسبوعي</button>
+      <button class="gran-btn ${_rptChartGran === 'monthly' ? 'active' : ''}" onclick="setRptChartGran('monthly')">شهري</button>
+    </div>`;
+
+    // 3. Top 10 profit products
+    const top10 = prodListAll.filter(x => x.revenue > 0)
+      .map(x => ({
+        name: x.name, qty: x.qty, revenue: x.revenue, hasCost: x.hasCost,
+        profit: x.revenue - x.cost,
+        margin: x.cost > 0 ? ((x.revenue - x.cost) / x.cost * 100) : 0
+      }))
+      .sort((a, b) => b.profit - a.profit).slice(0, 10);
+    const top10Html = !top10.length ? '<div class="empty-state" style="padding:14px"><p>لا توجد بيانات</p></div>' : `
+      <div class="tbl-wrap"><table class="rpt-tbl">
+        <thead><tr><th>#</th><th>المنتج</th><th style="text-align:center">الكمية</th><th>الإيراد</th><th>الربح</th><th>الهامش</th></tr></thead>
+        <tbody>${top10.map((p, i) => {
+          const mCol = p.margin >= 20 ? '#15803d' : p.margin >= 10 ? '#d97706' : '#b91c1c';
+          const mBar = `<div class="mini-margin"><div class="mini-track"><div class="mini-fill" style="width:${Math.min(100, Math.max(0, p.margin)).toFixed(0)}%;background:${mCol}"></div></div><span style="font-size:11px;font-weight:800;color:${mCol}">${p.margin.toFixed(0)}%</span></div>`;
+          return `<tr>
+            <td style="font-weight:700;color:var(--text-3)">${i + 1}</td>
+            <td style="font-weight:700;color:#4c1d95">${esc(p.name)}</td>
+            <td style="text-align:center">${fmt(p.qty)}</td>
+            <td style="font-weight:700">${fmt(p.revenue)} ${C}</td>
+            <td style="font-weight:800;color:${p.profit >= 0 ? '#15803d' : '#b91c1c'}">${p.hasCost ? fmt(p.profit) + ' ' + C : '؟'}</td>
+            <td>${p.hasCost ? mBar : '؟'}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+
+    // 4. Customer analysis
+    const custMap = {}, debtMap = {};
+    (_data?.customers || []).forEach(c => { debtMap[c.name] = c.debt || 0; });
+    stats.periodAll.forEach(s => {
+      const name = (s.customer === 'نقدي' || s.customer === 'cash' || !s.customer) ? 'زبون نقدي' : s.customer;
+      if (!custMap[name]) custMap[name] = { name, count: 0, total: 0 };
+      custMap[name].count++;
+      custMap[name].total += s.total || 0;
+    });
+    const custList = Object.values(custMap).map(c => ({ ...c, debt: debtMap[c.name] || 0 })).sort((a, b) => b.total - a.total);
+    const namedCusts = custList.filter(c => c.name !== 'زبون نقدي');
+    const totalDebtAll = (_data?.customers || []).reduce((s, c) => s + Math.max(0, c.debt || 0), 0);
+    const custHtml = `
+      <div class="rpt-compare-grid" style="margin-bottom:10px">
+        ${_miniStat('👥', '#f3e5f5', '#4c1d95', 'الزبائن المسجلون', `${namedCusts.length} زبون`)}
+        ${_miniStat('💳', '#fee2e2', '#b91c1c', 'إجمالي الديون الحالية', `${fmt(totalDebtAll)} ${C}`)}
+        ${_miniStat('🏆', '#dcfce7', '#15803d', 'أفضل زبون', namedCusts[0] ? esc(namedCusts[0].name) : '—')}
+      </div>
+      ${custList.length ? `<div class="tbl-wrap"><table class="rpt-tbl">
+        <thead><tr><th>الزبون</th><th style="text-align:center">الفواتير</th><th>المشتريات</th><th>الدين الحالي</th><th>الحالة</th></tr></thead>
+        <tbody>${custList.slice(0, 40).map(c => `<tr>
+          <td style="font-weight:700;color:#4c1d95">${esc(c.name)}</td>
+          <td style="text-align:center">${c.count}</td>
+          <td style="font-weight:800">${fmt(c.total)} ${C}</td>
+          <td style="font-weight:700;color:${c.debt > 0 ? '#b91c1c' : '#15803d'}">${c.debt > 0 ? fmt(c.debt) + ' ' + C : '✓'}</td>
+          <td><span class="badge ${c.debt > 0 ? 'badge-red' : 'badge-green'}">${c.debt > 0 ? 'دين' : 'مسدد'}</span></td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : ''}`;
+
+    // 5. Peak Days (+ Hours if available in future syncs)
+    const DAY_NAMES = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+    const dayCnt = new Array(7).fill(0), dayRev = new Array(7).fill(0);
+    const hourCnt = new Array(24).fill(0), hourRev = new Array(24).fill(0);
+    let withTime = 0;
+    stats.filtered.forEach(s => {
+      const ld = localDateStr(s.date);
+      if (ld) {
+        const dow = new Date(ld + 'T00:00:00').getDay();
+        if (!isNaN(dow)) { dayCnt[dow]++; dayRev[dow] += s.total || 0; }
+      }
+      if (s.time && s.time.length >= 2) {
+        const h = parseInt(s.time.slice(0, 2), 10);
+        if (!isNaN(h) && h >= 0 && h < 24) { hourCnt[h]++; hourRev[h] += s.total || 0; withTime++; }
+      }
+    });
+    const bestDayCntIdx = dayCnt.indexOf(Math.max(...dayCnt));
+    const bestDayRevIdx = dayRev.indexOf(Math.max(...dayRev));
+    const dayOrder = [6, 0, 1, 2, 3, 4, 5];
+    const peakDaysItems = dayOrder.map(i => ({ label: DAY_NAMES[i], value: dayRev[i], sub: dayCnt[i] ? `${dayCnt[i]} ف` : '' }));
+    const peakHtml = `
+      <div class="rpt-inv-grid" style="margin-bottom:10px">
+        ${_miniStat('📅', '#dcfce7', '#15803d', 'أكثر يوم فواتير', dayCnt[bestDayCntIdx] > 0 ? DAY_NAMES[bestDayCntIdx] : '—', dayCnt[bestDayCntIdx] > 0 ? `${dayCnt[bestDayCntIdx]} فاتورة` : '')}
+        ${_miniStat('💵', '#e0f2fe', '#0369a1', 'أعلى يوم إيراداً', dayRev[bestDayRevIdx] > 0 ? DAY_NAMES[bestDayRevIdx] : '—', dayRev[bestDayRevIdx] > 0 ? `${fmt(dayRev[bestDayRevIdx])} ${C}` : '')}
+      </div>
+      ${_svgVerticalBars(peakDaysItems, '#10B981', C)}
+      ${withTime > 0
+        ? `<div style="margin-top:12px"><div style="font-size:12px;font-weight:800;color:#1e3a8a;margin-bottom:6px">🕒 توزيع المبيعات حسب الساعة</div>${_svgVerticalBars(Array.from({length:24},(_,h)=>({label:String(h).padStart(2,'0'),value:hourRev[h],sub:hourCnt[h]?hourCnt[h]+'ف':''})), '#2B5CE6', C)}</div>`
+        : '<div style="font-size:11px;color:var(--text-3);margin-top:8px">ℹ️ مخطط ساعات الذروة (الساعة) يظهر تلقائياً عند توفر وقت الفاتورة في المزامنة.</div>'}`;
+
+    return `
+      <div class="adv-sec"><div class="adv-hdr"><h4>📈 مقارنة الفترات</h4></div>${cmpHtml}</div>
+      <div class="adv-sec"><div class="adv-hdr"><h4>📊 أداء المبيعات</h4>${granHtml}</div>${_svgVerticalBars(perfItems, '#6d28d9', C)}</div>
+      <div class="adv-sec"><div class="adv-hdr"><h4>⭐ أفضل 10 منتجات ربحاً</h4></div>${top10Html}</div>
+      <div class="adv-sec"><div class="adv-hdr"><h4>👥 تحليل الزبائن والديون</h4></div>${custHtml}</div>
+      <div class="adv-sec"><div class="adv-hdr"><h4>⏱️ ذروة المبيعات حسب أيام الأسبوع</h4></div>${peakHtml}</div>`;
+  }
+
+  function _buildUrgentTabHtml(ctx) {
+    const { suggestions } = ctx;
+    const critList  = suggestions.urgent.filter(s => s.urgency === 'critical');
+    const highList  = suggestions.urgent.filter(s => s.urgency === 'high');
+    const otherList = suggestions.urgent.filter(s => s.urgency !== 'critical' && s.urgency !== 'high');
+    const suffList  = suggestions.sufficient;
+    const cards = [
+      { id: 'critical',   lbl: 'نفد المخزون', count: critList.length,  col: '#dc2626', bg: '#fee2e2' },
+      { id: 'high',       lbl: 'شراء عاجل',   count: highList.length,  col: '#ea580c', bg: '#ffedd5' },
+      { id: 'other',      lbl: 'ينفد قريباً', count: otherList.length, col: '#d97706', bg: '#fef3c7' },
+      { id: 'sufficient', lbl: 'مخزون كافٍ',  count: suffList.length,  col: '#15803d', bg: '#dcfce7' },
+    ];
+    if (_urgentActiveTab === null) {
+      _urgentActiveTab = critList.length ? 'critical' : highList.length ? 'high' : otherList.length ? 'other' : 'sufficient';
+    }
+    const cardsHtml = `<div class="rpt-urgent-grid">${cards.map(c => {
+      const active = _urgentActiveTab === c.id;
+      return `<div class="urgent-card ${active ? 'active' : ''}" onclick="toggleUrgentTab('${c.id}')" style="background:${c.bg};${active ? `border-color:${c.col}` : ''}">
+        <div style="font-size:20px;font-weight:900;color:${c.col}">${c.count}</div>
+        <div style="font-size:11px;font-weight:700;color:#475569;margin-top:2px">${c.lbl}</div>
+      </div>`;
+    }).join('')}</div>`;
+    if (!_urgentActiveTab) return cardsHtml + '<div class="empty-state" style="padding:18px"><p>اضغط على بطاقة لعرض القائمة</p></div>';
+    const map = { critical: critList, high: highList, other: otherList, sufficient: suffList };
+    const list = map[_urgentActiveTab] || [];
+    const showSugg = _urgentActiveTab !== 'sufficient';
+    if (!list.length) return cardsHtml + '<div class="empty-state" style="padding:18px"><p>لا توجد منتجات في هذا التصنيف</p></div>';
+
+    const pageSize = 30;
+    const pages = Math.max(1, Math.ceil(list.length / pageSize));
+    if (_urgentPage > pages) _urgentPage = pages;
+    const shown = list.slice((_urgentPage - 1) * pageSize, _urgentPage * pageSize);
+    const uBadge = u => ({
+      critical: ['نفد', '#dc2626', '#fee2e2'],
+      high:     ['عاجل', '#ea580c', '#ffedd5'],
+      medium:   ['متوسط', '#ca8a04', '#fef9c3'],
+      low:      ['عادي', '#15803d', '#dcfce7'],
+      watch:    ['مراقبة', '#64748b', '#f1f5f9']
+    }[u] || ['عادي', '#15803d', '#dcfce7']);
+    const rows = shown.map(s => {
+      const [ul, uc, ubg] = uBadge(s.urgency);
+      const tIco = s.trend === 'up' ? '📈' : s.trend === 'down' ? '📉' : '';
+      return `<tr>
+        ${showSugg ? `<td><span class="badge" style="background:${ubg};color:${uc}">${ul}</span></td>` : ''}
+        <td style="font-weight:700;color:#1e3a8a">${esc(s.name)}${s.lowConfidence ? ' <span title="عينة صغيرة">⚠</span>' : ''}</td>
+        <td style="color:var(--text-2)">${esc(s.category)}</td>
+        <td style="text-align:center">${s.dailyVelocity} ${tIco}</td>
+        <td style="text-align:center;font-weight:800;color:${showSugg ? (s.stock <= 0 ? '#dc2626' : '#ea580c') : '#15803d'}">${s.stock}</td>
+        <td style="text-align:center">${s.margin !== null ? s.margin + '%' : '—'}</td>
+        <td style="text-align:center">${s.daysLeft !== null ? s.daysLeft + ' ي' : '—'}</td>
+        ${showSugg ? `<td style="text-align:center;font-weight:800;color:#15803d">+${s.suggestedQty}</td>` : ''}
+      </tr>`;
+    }).join('');
+    const pager = pages > 1 ? `<div class="pager-row">
+      <button class="pager-btn" ${_urgentPage <= 1 ? 'disabled' : ''} onclick="goUrgentPage(${_urgentPage - 1})">السابق</button>
+      <span>صفحة ${_urgentPage} من ${pages}</span>
+      <button class="pager-btn" ${_urgentPage >= pages ? 'disabled' : ''} onclick="goUrgentPage(${_urgentPage + 1})">التالي</button>
+    </div>` : '';
+    return cardsHtml + `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr>${showSugg ? '<th>الحالة</th>' : ''}<th>المنتج</th><th>الفئة</th><th style="text-align:center">مبيع يومي</th><th style="text-align:center">المتوفر</th><th style="text-align:center">الهامش</th><th style="text-align:center">متبقي</th>${showSugg ? '<th style="text-align:center">اقتراح</th>' : ''}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>` + pager;
+  }
+
+  function _buildDeadTabHtml(ctx) {
+    const { deadSorted, deadFrozen, C } = ctx;
+    if (!deadSorted.length) return '<div class="empty-state" style="padding:18px"><p>✓ لا يوجد مخزون راكد في هذه الفترة</p></div>';
+    const pages = Math.max(1, Math.ceil(deadSorted.length / _deadPageSize));
+    if (_deadPage > pages) _deadPage = pages;
+    const shown = deadSorted.slice((_deadPage - 1) * _deadPageSize, _deadPage * _deadPageSize);
+    const hdr = `<div style="background:#efebe9;border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+      <div><div style="font-weight:900;color:#5d4037;font-size:18px">${deadSorted.length}</div><div style="font-size:11px;color:#6d4c41">منتج راكد</div></div>
+      <div><div style="font-weight:900;color:#4e342e;font-size:16px">${fmt(deadFrozen)} ${C}</div><div style="font-size:11px;color:#6d4c41">رأس المال المجمّد</div></div>
+      <div style="margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:12px">
+        <span>لكل صفحة:</span>
+        <select class="est-select" onchange="setDeadPageSize(this.value)">
+          <option value="50" ${_deadPageSize === 50 ? 'selected' : ''}>50</option>
+          <option value="100" ${_deadPageSize === 100 ? 'selected' : ''}>100</option>
+        </select>
+      </div>
+    </div>`;
+    const rows = shown.map(p => `<tr>
+      <td style="font-weight:700;color:#1e3a8a">${esc(p.name)}</td>
+      <td style="color:var(--text-2)">${esc(p.category || 'عام')}</td>
+      <td style="text-align:center;font-weight:700">${p.stock || 0}</td>
+      <td style="font-weight:700;color:#5d4037;white-space:nowrap">${fmt((p.stock || 0) * (p.costPrice || 0))} ${C}</td>
+    </tr>`).join('');
+    const pager = pages > 1 ? `<div class="pager-row">
+      <button class="pager-btn" ${_deadPage <= 1 ? 'disabled' : ''} onclick="goDeadPage(${_deadPage - 1})">السابق</button>
+      <span>صفحة ${_deadPage} من ${pages}</span>
+      <button class="pager-btn" ${_deadPage >= pages ? 'disabled' : ''} onclick="goDeadPage(${_deadPage + 1})">التالي</button>
+    </div>` : '';
+    return hdr + `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr><th>المنتج</th><th>الفئة</th><th style="text-align:center">الكمية</th><th>القيمة المجمّدة</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>` + pager;
+  }
+
+  function _buildKpiTabHtml(ctx) {
+    const { stats, invSnap, deadSorted, catAgg, C } = ctx;
+    const real = stats.filtered;
+    let itemsCount = 0, retInvCount = 0;
+    real.forEach(s => {
+      if ((s.returnedTotal || 0) > 0) retInvCount++;
+      (s.items || []).forEach(it => { if (_dashIsRealItem(it)) itemsCount += (it.qty || it.weight || 1); });
+    });
+    const avgBasket = real.length > 0 ? stats.revenue / real.length : 0;
+    const avgItems  = real.length > 0 ? itemsCount / real.length : 0;
+    const retRate   = real.length > 0 ? (retInvCount / real.length) * 100 : 0;
+    const alertGrid = `<div class="rpt-stats-grid" style="margin-bottom:10px">
+      ${_miniStat('🔴', '#fee2e2', '#dc2626', 'نفد المخزون', invSnap.stockOut.length)}
+      ${_miniStat('⚠️', '#fee2e2', '#991b1b', 'مخزون سالب', invSnap.negativeStock.length)}
+      ${_miniStat('🟡', '#fef3c7', '#d97706', 'مخزون منخفض', invSnap.lowStock.length)}
+      <div onclick="switchReportTab('dead')" style="cursor:pointer">${_miniStat('📦', '#f1f5f9', '#475569', 'مخزون راكد', deadSorted.length, 'اضغط للعرض')}</div>
+    </div>`;
+    const behavGrid = `<div class="rpt-stats-grid" style="margin-bottom:14px">
+      ${_miniStat('🛍️', '#dbeafe', '#1d4ed8', 'متوسط السلة', `${fmt(avgBasket)} ${C}`)}
+      ${_miniStat('🔢', '#ccfbf1', '#0f766e', 'أصناف/فاتورة', fmtDec(avgItems, 1))}
+      ${_miniStat('↩️', '#fce7f3', '#be185d', 'نسبة الفواتير بمرتجع', `${fmtDec(retRate, 1)}%`)}
+      ${_miniStat('💹', '#dcfce7', '#15803d', 'هامش الربح الإجمالي', stats.profitMargin !== null ? `${stats.profitMargin.toFixed(1)}%` : '—')}
+    </div>`;
+    const catTbl = `<h4 style="font-size:13px;font-weight:800;color:#1e3a8a;margin-bottom:8px">📂 الربح حسب الفئة</h4>
+      ${!catAgg.length ? '<div class="empty-state" style="padding:14px"><p>لا توجد بيانات</p></div>' : `<div class="tbl-wrap"><table class="rpt-tbl">
+        <thead><tr><th>الفئة</th><th>الإيراد</th><th>الربح (على المعروف)</th></tr></thead>
+        <tbody>${catAgg.map(c => `<tr>
+          <td style="font-weight:700;color:#1e3a8a">${esc(c.category)}</td>
+          <td style="font-weight:700">${fmt(c.revenue)} ${C}</td>
+          <td style="font-weight:800;color:#15803d">${fmt(c.profit)} ${C}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`}`;
+    return alertGrid + behavGrid + catTbl;
+  }
+
+  function _renderReportTabShell() {
+    const tabs = [
+      { id: 'invoices', lbl: '🧾 فواتير الفترة',   col: '#1e3a8a' },
+      { id: 'top',      lbl: '🔥 أكثر مبيعاً',      col: '#2B5CE6' },
+      { id: 'losses',   lbl: '⚠️ خسائر المخزون',   col: '#b91c1c' },
+      { id: 'expenses', lbl: '💸 المصاريف',         col: '#6d4c41' },
+      { id: 'advanced', lbl: '📊 تحليل متقدم',      col: '#6d28d9' },
+      { id: 'urgent',   lbl: '🛒 شراء عاجل',        col: '#d97706' },
+      { id: 'dead',     lbl: '📦 مخزون راكد',       col: '#795548' },
+      { id: 'kpi',      lbl: '🎯 نظرة عامة',        col: '#0f766e' },
+    ];
+    const barEl  = document.getElementById('rptTabsBar');
+    const bodyEl = document.getElementById('rptTabBody');
+    if (!barEl || !bodyEl || !_lastRptCtx) return;
+    barEl.innerHTML = tabs.map(tb => {
+      const act = _reportTab === tb.id;
+      return `<button class="rpt-tab ${act ? 'active' : ''}" style="${act ? `background:${tb.col}` : ''}" onclick="switchReportTab('${tb.id}')">${tb.lbl}</button>`;
+    }).join('');
+    const builders = {
+      invoices: _buildInvoicesTabHtml, top: _buildTopTabHtml, losses: _buildLossesTabHtml,
+      expenses: _buildExpensesTabHtml, advanced: _buildAdvancedTabHtml, urgent: _buildUrgentTabHtml,
+      dead: _buildDeadTabHtml, kpi: _buildKpiTabHtml,
+    };
+    bodyEl.innerHTML = (builders[_reportTab] || _buildInvoicesTabHtml)(_lastRptCtx);
+  }
+
+  function renderReports() {
+    const C = cur();
+    const stats = computeStats(_reportPeriod, _reportFrom, _reportTo);
+    const { inventoryCost, inventoryPotentialProfit } = computeInventoryValueAndProfit();
+    const invMargin = inventoryCost > 0 ? ((inventoryPotentialProfit / inventoryCost) * 100).toFixed(1) : null;
+    const invSnap = computeInventorySnapshot();
+
+    const prodMap = _buildProductAgg(stats.filtered, stats.pMaps);
+    const prodListAll = Object.values(prodMap);
+    const prodListByQty = [...prodListAll].sort((a, b) => b.qty - a.qty);
+    const catMap = {};
+    prodListAll.forEach(p => {
+      if (!catMap[p.category]) catMap[p.category] = { category: p.category, revenue: 0, profit: 0 };
+      catMap[p.category].revenue += p.revenue;
+      catMap[p.category].profit  += (p.revenue - p.cost);
+    });
+    const catAgg = Object.values(catMap).sort((a, b) => b.revenue - a.revenue);
+
+    const soldNames = new Set();
+    stats.filtered.forEach(s => (s.items || []).forEach(it => { if (_dashIsRealItem(it)) soldNames.add(it.name); }));
+    const deadSorted = (_data?.products || [])
+      .filter(p => !soldNames.has(p.name) && (p.stock || 0) > 0)
+      .sort((a, b) => (b.stock || 0) * (b.costPrice || 0) - (a.stock || 0) * (a.costPrice || 0));
+    const deadFrozen = deadSorted.reduce((s, p) => s + (p.stock || 0) * (p.costPrice || 0), 0);
+    const suggestions = computePurchaseSuggestions();
+
+    _lastRptCtx = { stats, prodListAll, prodListByQty, catAgg, invSnap, deadSorted, deadFrozen, suggestions, C };
 
     const estMode = stats.estMode;
     const estOpts = [
@@ -1643,6 +2674,21 @@ body {
     ].map(([v, lbl]) => `<option value="${v}"${v === estMode ? ' selected' : ''}>${lbl}</option>`).join('');
     const unkShare = (stats.costedRev + stats.unknownRev) > 0
       ? Math.round((stats.unknownRev / (stats.costedRev + stats.unknownRev)) * 100) : 0;
+
+    const noCostCnt = (_data?.products || []).filter(p => !p.costPrice || p.costPrice === 0).length;
+    const warnHtml = noCostCnt > 0
+      ? `<div class="rpt-banner warn">⚠️ <span><strong>${noCostCnt} منتج</strong> بدون سعر شراء مسجل في المخزون</span></div>` : '';
+    const covHtml = (stats.costCoverage < 100 && (stats.itemsWithCost + stats.itemsWithoutCost) > 0)
+      ? `<div class="rpt-banner info">📊 تغطية التكلفة: <strong>${stats.costCoverage}%</strong> من سطور المبيعات مسجل لها سعر شراء</div>` : '';
+
+    const gProfTxt = stats.profitUnknown ? 'غير محدد' : `${stats.isEstimated ? '~ ' : ''}${fmt(stats.grossProfit)} ${C}`;
+    const nProfTxt = stats.profitUnknown ? 'غير محدد' : `${stats.isEstimated ? '~ ' : ''}${fmt(stats.profit)} ${C}`;
+    const gSub = stats.profitMargin !== null ? `هامش ${stats.profitMargin.toFixed(1)}%${stats.isEstimated ? ' · تقديري' : ''}` : (stats.isEstimated ? 'تقديري' : '');
+    const nSub = stats.netMargin !== null ? `هامش ${stats.netMargin.toFixed(1)}%${stats.isEstimated ? ' · تقديري' : ''}` : (stats.isEstimated ? 'تقديري' : '');
+
+    const periodTag = (_reportFrom || _reportTo)
+      ? `${_reportFrom || '...'} ← ${_reportTo || '...'}`
+      : ({ today:'اليوم', week:'هذا الأسبوع', month:'هذا الشهر', all:'كل الوقت' }[_reportPeriod]);
 
     let html = `
       <div class="est-card">
@@ -1656,38 +2702,40 @@ body {
           ربح مؤكد: <b>${fmt(stats.knownProfit)} ${C}</b>
           ${estMode !== 'none' ? ` &nbsp;+&nbsp; تقديري: <b>${fmt(stats.estProfit)} ${C}</b>` : ''}
           &nbsp;·&nbsp; نسبة مبيعات بدون تكلفة: <b>${unkShare}%</b>
-        </div>` : `<div class="est-meta">✅ كل مبيعات هذه الفترة مسجل لها سعر شراء</div>`}
+        </div>` : `<div class="est-meta">✅ كل مبيعات هذه الفترة مسجل لها سعر شراء (${esc(periodTag)} · ${stats.count} فاتورة)</div>`}
       </div>
-      <div class="card" style="margin-bottom:12px">
-        <div class="card-header"><h3>ملخص ${periodLabel}</h3><span class="badge badge-blue">${count} فاتورة</span></div>
-        <div class="summary-row"><span class="s-key">إجمالي المبيعات</span><span class="s-v" style="color:var(--success)">${fmt(revenue)} ${C}</span></div>
-        <div class="summary-row"><span class="s-key">${stats.isEstimated ? 'الربح الصافي (تقديري)' : 'الربح الصافي'}</span><span class="s-v" style="color:#1565c0">${stats.isEstimated ? '~ ' : ''}${fmt(profit)} ${C}</span></div>
-        <div class="summary-row"><span class="s-key">المبالغ المقبوضة</span><span class="s-v" style="color:var(--accent)">${fmt(paid)} ${C}</span></div>
-        <div class="summary-row"><span class="s-key">الديون المتراكمة</span><span class="s-v" style="color:var(--danger)">${fmt(debt)} ${C}</span></div>
-        <div class="summary-row"><span class="s-key">المرتجعات</span><span class="s-v" style="color:var(--warn)">${fmt(returns)} ${C}</span></div>
-        <div class="summary-row"><span class="s-key">المشتريات</span><span class="s-v" style="color:var(--text-2)">${fmt(purchTotal)} ${C}</span></div>
+      ${warnHtml}${covHtml}
+      <div class="rpt-stats-grid">
+        ${_miniStat('💰', '#eef2ff', '#1e3a8a', 'إجمالي المبيعات', `${fmt(stats.revenue)} ${C}`, `${stats.count} فاتورة`)}
+        ${_miniStat('🏷️', '#fff3e0', '#e65100', 'تكلفة المبيعات', `${fmt(stats.realCost)} ${C}`, stats.isEstimated ? 'فعلي + مقدّر' : '')}
+        ${_miniStat('📈', '#e0f2f1', stats.grossProfit >= 0 ? '#00695c' : '#b91c1c', 'الربح الإجمالي', gProfTxt, gSub)}
+        ${_miniStat('📉', '#fee2e2', '#b91c1c', 'خسائر المخزون', `${fmt(stats.lossValue)} ${C}`, `${stats.losses.length} سجل`)}
+        ${_miniStat('💸', '#efebe9', '#6d4c41', 'المصاريف', `${fmt(stats.expensesValue)} ${C}`, `${stats.expenses.length} مصروف`)}
+        ${_miniStat('🏦', stats.profit >= 0 ? '#dcfce7' : '#fee2e2', stats.profit >= 0 ? '#15803d' : '#b91c1c', 'صافي الربح', nProfTxt, nSub)}
+        ${_miniStat('↩️', '#f3e5f5', '#7e22ce', 'المرتجعات', `${fmt(stats.returns)} ${C}`)}
+        ${_miniStat('💳', '#fee2e2', '#b91c1c', 'الديون', `${fmt(stats.debt)} ${C}`, `المقبوض: ${fmt(stats.paid)} ${C}`)}
+      </div>
+      <div class="rpt-inv-grid">
+        ${_miniStat('📦', '#ede9fe', '#4c1d95', 'تكلفة المخزون الحالي', `${fmt(inventoryCost)} ${C}`)}
+        ${_miniStat('✨', '#dcfce7', '#15803d', 'ربح المخزون المتوقع', `${fmt(inventoryPotentialProfit)} ${C}`, invMargin !== null ? `هامش ${invMargin}%` : '')}
+      </div>
+      <div class="rpt-charts-grid">
+        <div class="card">
+          <div class="card-header"><h3>📊 المبيعات حسب الفئة</h3><span class="badge badge-blue">${catAgg.length} فئة</span></div>
+          ${_catChartHtml(catAgg, C)}
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>🥧 المقبوض · الديون · التكلفة</h3><span class="badge badge-orange">مشتريات: ${fmt(stats.purchTotal)} ${C}</span></div>
+          ${_svgDonutHtml(stats.paid, stats.debt, stats.realCost, C)}
+        </div>
+      </div>
+      <div class="card">
+        <div class="rpt-tabs" id="rptTabsBar"></div>
+        <div id="rptTabBody"></div>
       </div>`;
 
-    if (topProducts.length > 0) {
-      const maxRev = topProducts[0][1].rev;
-      html += `<div class="card">
-        <div class="card-header"><h3>أكثر المنتجات مبيعاً</h3></div>`;
-      topProducts.forEach(([name, info], i) => {
-        const pct = maxRev > 0 ? Math.round((info.rev/maxRev)*100) : 0;
-        html += `<div class="progress-item">
-          <div class="progress-labels">
-            <span>${i+1}. ${esc(name)}</span>
-            <span>${fmt(info.rev)} ${C} (×${fmt(info.qty)})</span>
-          </div>
-          <div class="progress-bar"><div class="progress-fill fill-blue" style="width:${pct}%"></div></div>
-        </div>`;
-      });
-      html += `</div>`;
-    } else {
-      html += `<div class="card"><div class="empty-state"><div class="es-icon">📊</div><p>لا توجد مبيعات في هذه الفترة</p></div></div>`;
-    }
-
     document.getElementById('reports-content').innerHTML = html;
+    _renderReportTabShell();
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1759,6 +2807,7 @@ body {
   // مزامنة كل دقيقة والصفحة ظاهرة فقط (الفروقات صغيرة جداً) — وفور العودة إلى الصفحة
   setInterval(() => { if (!_retryTimer && !document.hidden) loadAll(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !_retryTimer) loadAll(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') window.closeSaleDetail(); });
 })();
 </script>
 </body>
