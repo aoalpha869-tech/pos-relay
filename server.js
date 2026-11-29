@@ -1187,22 +1187,24 @@ function _fnv64(str) {
 }
 const rowHash = (row) => _fnv64(_canonStr(row));
 
-const RECON_BUCKETS = 128;
+const DASH_SYNC_VER = '20261129-r2';
+const RECON_BUCKET_SIZE = 200;
 function _bucketOfId(id) {
   const n = Math.trunc(Math.abs(Number(id)));
-  return Number.isFinite(n) ? (n % RECON_BUCKETS) : 0;
+  if (!Number.isFinite(n)) return '0';
+  if (n >= 1e11) return 't' + Math.floor(n / 86400000);
+  return String(Math.floor(n / RECON_BUCKET_SIZE));
 }
 function _buildBucketsMap(hashMap) {
-  const groups = new Array(RECON_BUCKETS);
+  const groups = new Map();
   for (const [id, h] of hashMap.entries()) {
     const b = _bucketOfId(id);
-    if (!groups[b]) groups[b] = [];
-    groups[b].push([id, h]);
+    let arr = groups.get(b);
+    if (!arr) { arr = []; groups.set(b, arr); }
+    arr.push([id, h]);
   }
   const out = {};
-  for (let b = 0; b < RECON_BUCKETS; b++) {
-    const arr = groups[b];
-    if (!arr || !arr.length) continue;
+  for (const [b, arr] of groups.entries()) {
     arr.sort((a, c) => a[0] - c[0]);
     let joined = '';
     for (let i = 0; i < arr.length; i++) {
@@ -1337,13 +1339,14 @@ async function serveFromLog(req, res, room, roomId, since, epoch, online, canRec
         seq: st.seq,
         refreshedAt: st.refreshedAt,
         online: online,
+        ver: DASH_SYNC_VER,
       }), roomId);
     }
     reset = true; from = 0;
   }
   const head = (seq, more) =>
     `{"epoch":${JSON.stringify(st.epoch)},"reset":${reset},"seq":${seq},"max":${st.seq},"more":${more},` +
-    `"refreshedAt":${st.refreshedAt},"online":${online},`;
+    `"refreshedAt":${st.refreshedAt},"online":${online},"ver":${JSON.stringify(DASH_SYNC_VER)},`;
   if (from >= st.pages.length) {
     // لا جديد
     return sendJsonStringMaybeGzip(req, res, head(from, false) + '"upserts":{},"deletes":{},"settings":{}}', roomId);
@@ -1424,16 +1427,14 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
   try {
     if (phase === 'buckets') {
       const needBuckets = {};
-      let dirtyCount = 0, totalSrvBuckets = 0;
+      let dirtyCount = 0;
       for (const t of DASH_TABLES) {
         const srvB = (st.buckets && st.buckets[t]) || _buildBucketsMap(st.hashes[t]);
         const cB = (cliBuckets && cliBuckets[t]) || {};
+        const allKeys = new Set([...Object.keys(srvB), ...Object.keys(cB)]);
         const dirty = [];
-        for (let b = 0; b < RECON_BUCKETS; b++) {
-          const sh = srvB[b];
-          const ch = cB[b];
-          if (sh !== undefined) totalSrvBuckets++;
-          if (sh !== ch) { dirty.push(b); dirtyCount++; }
+        for (const b of allKeys) {
+          if (srvB[b] !== cB[b]) { dirty.push(b); dirtyCount++; }
         }
         if (dirty.length) needBuckets[t] = dirty;
       }
@@ -1447,6 +1448,7 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
       // إذا لا يوجد أي اختلاف في الصفوف (ربما فقط إعداد أو لا شيء على الإطلاق) -> انتهينا من أول طلب!
       if (dirtyCount === 0) {
         const extracted = await extractNeededFromPages(st, {}, needSettings);
+        console.log(`[dash-reconcile] room=${roomId} phase=buckets matched=100% settings=${needSettings.length}`);
         return await sendJsonMaybeGzip(req, res, {
           done: true, epoch: st.epoch, seq: st.seq,
           refreshedAt: st.refreshedAt, online: connected,
@@ -1454,11 +1456,7 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
         }, roomId);
       }
 
-      // في الحالات النادرة جداً التي تكون فيها قاعدة البيانات مختلفة كلياً (> 85% من الدفعات مختلفة وكبيرة)
-      if (totalSrvBuckets > 32 && dirtyCount > totalSrvBuckets * 0.85 && st.baseBytes > 256 * 1024) {
-        return await sendJsonMaybeGzip(req, res, { fallbackReset: true }, roomId);
-      }
-
+      console.log(`[dash-reconcile] room=${roomId} phase=buckets dirtyBuckets=${dirtyCount}`);
       return await sendJsonMaybeGzip(req, res, {
         done: false, epoch: st.epoch, seq: st.seq,
         need: needBuckets
@@ -1471,13 +1469,13 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
       }
       const needIdsMap = {};
       const deletes = {};
+      let totalUp = 0, totalDel = 0;
       for (const t of DASH_TABLES) {
         const cTableRows = cliRows && cliRows[t];
-        if (!cTableRows || typeof cTableRows !== 'object') continue;
+        const reqNeed = req.body && req.body.dirty && Array.isArray(req.body.dirty[t]) ? req.body.dirty[t] : [];
+        if (!cTableRows && !reqNeed.length) continue;
         const srvMap = st.hashes[t];
-        const srvB   = (st.buckets && st.buckets[t]) || {};
-        const dirtySet = new Set();
-        // فقط الدفعات التي أرسل العميل صفوفها (أو الدفعات الموجودة عند السيرفر واختلفت)
+        const dirtySet = new Set(reqNeed.map(String));
         const cRowsMap = new Map();
         if (Array.isArray(cTableRows)) {
           for (let i = 0; i < cTableRows.length; i++) {
@@ -1487,9 +1485,6 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
             dirtySet.add(_bucketOfId(pair[0]));
           }
         }
-        // إذا أرسل العميل علامة dirtyBuckets صراحة نعتمدها حتى نلتقط الصفوف الجديدة في دفعات كانت فارغة عنده
-        const reqNeed = req.body && req.body.dirty && Array.isArray(req.body.dirty[t]) ? req.body.dirty[t] : [];
-        for (let i = 0; i < reqNeed.length; i++) dirtySet.add(Number(reqNeed[i]));
 
         const wantIds = new Set();
         for (const [id, sh] of srvMap.entries()) {
@@ -1500,8 +1495,8 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
         for (const id of cRowsMap.keys()) {
           if (!srvMap.has(id)) delList.push(id);
         }
-        if (wantIds.size) needIdsMap[t] = wantIds;
-        if (delList.length) deletes[t] = delList;
+        if (wantIds.size) { needIdsMap[t] = wantIds; totalUp += wantIds.size; }
+        if (delList.length) { deletes[t] = delList; totalDel += delList.length; }
       }
 
       const needSettings = [];
@@ -1510,6 +1505,7 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
         if (sh !== undefined && sh !== cliSettings[k]) needSettings.push(k);
       }
 
+      console.log(`[dash-reconcile] room=${roomId} phase=rows upserts=${totalUp} deletes=${totalDel} settings=${needSettings.length}`);
       const extracted = await extractNeededFromPages(st, needIdsMap, needSettings);
       return await sendJsonMaybeGzip(req, res, {
         done: true, epoch: st.epoch, seq: st.seq,

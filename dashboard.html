@@ -1080,10 +1080,13 @@ body {
     return h1.toString(36) + '_' + h2.toString(36);
   }
   const _rowHash = (row) => _fnv64(_canonStr(row));
-  const RECON_BUCKETS = 128;
+  const DASH_SYNC_VER = '20261129-r2';
+  const RECON_BUCKET_SIZE = 200;
   function _bucketOfId(id) {
     const n = Math.trunc(Math.abs(Number(id)));
-    return Number.isFinite(n) ? (n % RECON_BUCKETS) : 0;
+    if (!Number.isFinite(n)) return '0';
+    if (n >= 1e11) return 't' + Math.floor(n / 86400000);
+    return String(Math.floor(n / RECON_BUCKET_SIZE));
   }
 
   async function _reconcilePost(bodyObj) {
@@ -1141,19 +1144,18 @@ body {
     const buckets = {};
     SYNC_TABLES.forEach(t => {
       const rm = new Map();
-      const groups = new Array(RECON_BUCKETS);
+      const groups = new Map();
       _mem[t].forEach((row, id) => {
         const h = _rowHash(row);
         rm.set(id, h);
         const b = _bucketOfId(id);
-        if (!groups[b]) groups[b] = [];
-        groups[b].push([id, h]);
+        let arr = groups.get(b);
+        if (!arr) { arr = []; groups.set(b, arr); }
+        arr.push([id, h]);
       });
       localHashes[t] = rm;
       const bMap = {};
-      for (let b = 0; b < RECON_BUCKETS; b++) {
-        const arr = groups[b];
-        if (!arr || !arr.length) continue;
+      groups.forEach((arr, b) => {
         arr.sort((a, c) => a[0] - c[0]);
         let joined = '';
         for (let i = 0; i < arr.length; i++) {
@@ -1161,7 +1163,7 @@ body {
           joined += arr[i][0] + ':' + arr[i][1];
         }
         bMap[b] = _fnv64(joined);
-      }
+      });
       buckets[t] = bMap;
     });
 
@@ -1172,21 +1174,24 @@ body {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const p1 = await _reconcilePost({ phase: 'buckets', buckets, settingHashes });
-      if (p1 && p1.fallbackReset) return null; // تعاود التحميل العادي عند تغيّر القاعدة بالكامل
-      if (p1 && p1.done) return await _applyReconcileResult(p1);
+      if (p1 && p1.done) {
+        console.info('[dash-sync] reconcile pass1 matched');
+        return await _applyReconcileResult(p1);
+      }
 
       const need = (p1 && p1.need) || {};
       const rows = {};
       SYNC_TABLES.forEach(t => {
         const dirtyArr = Array.isArray(need[t]) ? need[t] : [];
         if (!dirtyArr.length) return;
-        const dirtySet = new Set(dirtyArr);
+        const dirtySet = new Set(dirtyArr.map(String));
         const pairs = [];
         localHashes[t].forEach((h, id) => {
           if (dirtySet.has(_bucketOfId(id))) pairs.push([id, h]);
         });
         rows[t] = pairs;
       });
+      console.info('[dash-sync] reconcile dirty buckets:', Object.keys(need).map(k => k + ':' + need[k].length).join(', '));
 
       const p2 = await _reconcilePost({
         phase: 'rows',
@@ -1196,7 +1201,10 @@ body {
         settingHashes
       });
       if (p2 && p2.epochChanged) continue;
-      if (p2 && p2.done) return await _applyReconcileResult(p2);
+      if (p2 && p2.done) {
+        console.info('[dash-sync] reconcile applied delta');
+        return await _applyReconcileResult(p2);
+      }
     }
     return null;
   }
@@ -1230,23 +1238,19 @@ body {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const d = await res.json();
       if (d.error) throw new Error(d.error);
+      if (d.ver && d.ver !== DASH_SYNC_VER) {
+        try {
+          if (!sessionStorage.getItem('_dashRel_' + d.ver)) {
+            sessionStorage.setItem('_dashRel_' + d.ver, '1');
+            location.reload();
+            return changed;
+          }
+        } catch (_) {}
+      }
       if (d.epochMismatch) {
         const recChanged = await reconcileWithServer();
         if (recChanged !== null) return recChanged;
-        // fallback للتحميل العادي فقط إذا طلب السيرفر fallbackReset صراحة
-        _meta.epoch = ''; _meta.seq = 0;
-        const retryRes = await fetch(
-          `/api/dashboard-delta/${roomId}?token=${encodeURIComponent(dashToken)}&since=0&epoch=&limit=2000`,
-          { cache: 'no-store', signal: AbortSignal.timeout(45000) }
-        );
-        if (!retryRes.ok) throw new Error('HTTP ' + retryRes.status);
-        const rd = await retryRes.json();
-        _lastOnline = rd.online !== false;
-        if (await applyDelta(rd)) changed = true;
-        if (!rd.more) break;
-        const pct = rd.max > 0 ? Math.min(99, Math.round(rd.seq / rd.max * 100)) : 0;
-        setConn('connecting', `⏳ تحميل البيانات لأول مرة… ${pct}%`);
-        continue;
+        throw new Error('تعذّرت مطابقة البيانات — أعد المحاولة');
       }
       if (typeof d.seq !== 'number' || typeof d.epoch !== 'string') throw new Error('رد غير متوقع من البرنامج');
       _lastOnline = d.online !== false;
