@@ -49,7 +49,7 @@ app.use((req, res, next) => {
   res.header('Vary', 'Origin, Accept-Encoding');
   res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-password, x-dash-token');
-  res.header('Access-Control-Expose-Headers', 'X-Sub-Status, X-Quota-Used, X-Quota-Limit, X-Quota-Pct, X-Sub-Expires, X-Sub-Days-Left, X-Sub-Plan, X-Sub-Code, X-Sub-Reset');
+  res.header('Access-Control-Expose-Headers', 'X-Sub-Status, X-Quota-Used, X-Quota-Limit, X-Quota-Pct, X-Sub-Expires, X-Sub-Days-Left, X-Sub-Plan, X-Sub-Code, X-Sub-Reset, X-Dash-Used');
   if (req.method === 'OPTIONS') return res.sendStatus(200);
   next();
 });
@@ -150,6 +150,7 @@ async function initDB() {
       quota_mb        INTEGER NOT NULL DEFAULT 200,
       used_bytes      BIGINT NOT NULL DEFAULT 0,
       total_bytes     BIGINT NOT NULL DEFAULT 0,
+      dash_bytes      BIGINT NOT NULL DEFAULT 0,
       activated_at    TIMESTAMPTZ DEFAULT NULL,
       cycle_reset_at  TIMESTAMPTZ DEFAULT NULL,
       expires_at      TIMESTAMPTZ DEFAULT NULL,
@@ -158,6 +159,7 @@ async function initDB() {
       updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`ALTER TABLE cloud_subscriptions ADD COLUMN IF NOT EXISTS dash_bytes BIGINT NOT NULL DEFAULT 0`).catch(() => {});
   // ترقية/بذر أي غرف مسجّلة مسبقاً في client_snapshots بحالة مقفلة افتراضياً
   await pool.query(`
     INSERT INTO cloud_subscriptions (room_id, last_token, last_seen, note)
@@ -196,6 +198,7 @@ function _hydrateSubRow(row) {
     quota_mb:       Math.max(1, Number(row.quota_mb || DEFAULT_QUOTA_MB)),
     used_bytes:     Number(row.used_bytes || 0), // pg returns BIGINT as string
     total_bytes:    Number(row.total_bytes || 0),
+    dash_bytes:     Number(row.dash_bytes || 0),
     activated_at:   row.activated_at ? new Date(row.activated_at) : null,
     cycle_reset_at: row.cycle_reset_at ? new Date(row.cycle_reset_at) : null,
     expires_at:     row.expires_at ? new Date(row.expires_at) : null,
@@ -254,7 +257,7 @@ function ensureRoomRecord(roomId, token) {
     sub = {
       room_id: roomId, note: '', status: 'locked', plan_type: null,
       months: 0, cycle_index: 1, quota_mb: DEFAULT_QUOTA_MB,
-      used_bytes: 0, total_bytes: 0,
+      used_bytes: 0, total_bytes: 0, dash_bytes: 0,
       activated_at: null, cycle_reset_at: null, expires_at: null,
       last_token: token || null, last_seen: now, _dirty: false, _lastTouchAt: Date.now()
     };
@@ -268,7 +271,17 @@ function ensureRoomRecord(roomId, token) {
       [roomId, token || null, now]
     ).then(async () => {
       const r = await pool.query('SELECT * FROM cloud_subscriptions WHERE room_id = $1', [roomId]);
-      if (r.rows.length) subCache.set(roomId, _hydrateSubRow(r.rows[0]));
+      if (r.rows.length) {
+        const cur = subCache.get(roomId);
+        const hyd = _hydrateSubRow(r.rows[0]);
+        if (cur && cur._dirty) {
+          hyd.used_bytes = Math.max(hyd.used_bytes, cur.used_bytes || 0);
+          hyd.total_bytes = Math.max(hyd.total_bytes, cur.total_bytes || 0);
+          hyd.dash_bytes = Math.max(hyd.dash_bytes, cur.dash_bytes || 0);
+          hyd._dirty = true;
+        }
+        subCache.set(roomId, hyd);
+      }
     }).catch(() => {});
     return;
   }
@@ -292,13 +305,14 @@ async function flushSubState(sub) {
   try {
     await pool.query(
       `UPDATE cloud_subscriptions
-       SET used_bytes = $2, total_bytes = $3, cycle_index = $4, cycle_reset_at = $5,
-           last_token = COALESCE($6, last_token), last_seen = COALESCE($7, last_seen), updated_at = NOW()
+       SET used_bytes = $2, total_bytes = $3, dash_bytes = $4, cycle_index = $5, cycle_reset_at = $6,
+           last_token = COALESCE($7, last_token), last_seen = COALESCE($8, last_seen), updated_at = NOW()
        WHERE room_id = $1`,
       [
         sub.room_id,
         Math.round(sub.used_bytes || 0),
         Math.round(sub.total_bytes || 0),
+        Math.round(sub.dash_bytes || 0),
         sub.cycle_index || 1,
         sub.cycle_reset_at || null,
         sub.last_token || null,
@@ -434,6 +448,10 @@ function setSubHeaders(res, ev) {
   res.set('X-Sub-Plan',      ev.planType === 'trial_7d' ? 'trial_7d' : (ev.months ? 'm' + ev.months : 'locked'));
 }
 
+function setDashHeaders(res, sub) {
+  res.set('X-Dash-Used', String(Math.round(sub ? (sub.dash_bytes || 0) : 0)));
+}
+
 function meterRoomUsage(roomId, bytes) {
   if (!roomId || !bytes || bytes <= 0) return null;
   const sub = subCache.get(roomId);
@@ -446,6 +464,16 @@ function meterRoomUsage(roomId, bytes) {
   if (prevUsed < quotaBytes && sub.used_bytes >= quotaBytes) {
     flushSubState(sub);
   }
+  return sub;
+}
+
+/** حساب استهلاك صفحة الداشبورد الخاصة منفصلاً — لا يخصم من باقة الزبون في التطبيق */
+function meterDashUsage(roomId, bytes) {
+  if (!roomId || !bytes || bytes <= 0) return null;
+  const sub = subCache.get(roomId);
+  if (!sub) return null;
+  sub.dash_bytes = Number(sub.dash_bytes || 0) + bytes;
+  sub._dirty = true;
   return sub;
 }
 
@@ -1033,7 +1061,8 @@ function checkDashToken(room, token) {
 /** فحص موحّد للتوكن + اشتراك السحابة + حصة 200 MB + اتصال الـ POS */
 async function authorizeCloudRequest(req, res, opts = {}) {
   const requirePosLive = opts.requirePosLive !== false;
-  const enforceSub     = opts.enforceSub !== false;
+  const enforceSub     = opts.dashOnly ? false : (opts.enforceSub !== false);
+  const dashOnly       = !!opts.dashOnly;
   const roomId = req.params.roomId;
   const room   = getRoom(roomId);
   const sub    = await getSub(roomId);
@@ -1053,16 +1082,21 @@ async function authorizeCloudRequest(req, res, opts = {}) {
     return null;
   }
 
-  const ev = evaluateSubscription(sub);
-  setSubHeaders(res, ev);
+  let ev = null;
+  if (dashOnly) {
+    setDashHeaders(res, sub);
+  } else {
+    ev = evaluateSubscription(sub);
+    setSubHeaders(res, ev);
 
-  if (enforceSub && !ev.allowed) {
-    res.status(402).json({
-      error: ev.message,
-      code: ev.code,
-      subscription: publicSubSummary(ev, sub)
-    });
-    return null;
+    if (enforceSub && !ev.allowed) {
+      res.status(402).json({
+        error: ev.message,
+        code: ev.code,
+        subscription: publicSubSummary(ev, sub)
+      });
+      return null;
+    }
   }
 
   if (requirePosLive && !posConnected(room)) {
@@ -1085,7 +1119,7 @@ app.get('/api/cloud-status/:roomId', rateLimit(120), async (req, res) => {
 });
 
 app.get('/api/dashboard/:roomId', async (req, res) => {
-  const auth = await authorizeCloudRequest(req, res, { requirePosLive: true, enforceSub: true });
+  const auth = await authorizeCloudRequest(req, res, { requirePosLive: true, dashOnly: true });
   if (!auth) return;
   const reqId = crypto.randomBytes(8).toString('hex');
   try {
@@ -1097,7 +1131,7 @@ app.get('/api/dashboard/:roomId', async (req, res) => {
 });
 
 app.get('/api/dashboard-full/:roomId', async (req, res) => {
-  const auth = await authorizeCloudRequest(req, res, { requirePosLive: true, enforceSub: true });
+  const auth = await authorizeCloudRequest(req, res, { requirePosLive: true, dashOnly: true });
   if (!auth) return;
 
   // بلا أي تخزين: نطلب البيانات حيّة من الحاسوب كل مرة ولا نكتب شيئاً في القاعدة
@@ -1144,8 +1178,8 @@ async function sendJsonStringMaybeGzip(req, res, str, roomId) {
     res.set('Content-Encoding', 'gzip');
   }
   if (roomId) {
-    const meteredSub = meterRoomUsage(roomId, outBuf.length) || subCache.get(roomId);
-    setSubHeaders(res, evaluateSubscription(meteredSub));
+    const meteredDash = meterDashUsage(roomId, outBuf.length) || subCache.get(roomId);
+    setDashHeaders(res, meteredDash);
   }
   return res.send(outBuf);
 }
@@ -1187,7 +1221,7 @@ function _fnv64(str) {
 }
 const rowHash = (row) => _fnv64(_canonStr(row));
 
-const DASH_SYNC_VER = '20261201-r3';
+const DASH_SYNC_VER = '20261201-r4';
 const RECON_BUCKET_SIZE = 200;
 function _bucketOfId(id) {
   const n = Math.trunc(Math.abs(Number(id)));
@@ -1411,7 +1445,7 @@ async function extractNeededFromPages(st, needIdsMap, needSettingKeys) {
 
 // ── مطابقة ذكية بالبصمات المجمّعة (Bucket Hash Reconciliation) بعد إعادة تشغيل السيرفر ──
 app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) => {
-  const auth = await authorizeCloudRequest(req, res, { requirePosLive: false, enforceSub: true });
+  const auth = await authorizeCloudRequest(req, res, { requirePosLive: false, dashOnly: true });
   if (!auth) return;
   const roomId = auth.roomId;
   const room = auth.room;
@@ -1522,7 +1556,7 @@ app.post('/api/dashboard-reconcile/:roomId', rateLimit(300), async (req, res) =>
 });
 
 app.get('/api/dashboard-delta/:roomId', rateLimit(300), async (req, res) => {
-  const auth = await authorizeCloudRequest(req, res, { requirePosLive: false, enforceSub: true });
+  const auth = await authorizeCloudRequest(req, res, { requirePosLive: false, dashOnly: true });
   if (!auth) return;
   const roomId = auth.roomId;
   const room = auth.room;
@@ -1575,14 +1609,7 @@ app.get('/api/dashboard-delta/:roomId', rateLimit(300), async (req, res) => {
   }
 });
 
-// ── جسر تشغيل نقطة البيع عن بُعد (الهاتف السحابي) — يمرّر طلب REST إلى الحاسوب عبر الغرفة
-app.post('/api/relay/:roomId', rateLimit(600), async (req, res) => {
-  const auth = await authorizeCloudRequest(req, res, { requirePosLive: true, enforceSub: true });
-  if (!auth) return;
-  const { method, path, body } = req.body || {};
-  if (!path) return res.status(400).json({ error: 'path مطلوب' });
-  const reqBodyStr = typeof body === 'string' ? body : (body ? JSON.stringify(body) : '');
-  const inBytes = Buffer.byteLength(reqBodyStr, 'utf8') + Buffer.byteLength(String(path), 'utf8');
+async function _forwardRelayToPos(req, res, auth, { method, path, body, inBytes = 0, dashOnly = false }) {
   const reqId = crypto.randomBytes(8).toString('hex');
   try {
     const result = await new Promise((resolve, reject) => {
@@ -1603,12 +1630,35 @@ app.post('/api/relay/:roomId', rateLimit(600), async (req, res) => {
       outBuf = await gzipAsync(rawOut, 4);
       res.set('Content-Encoding', 'gzip');
     }
-    const meteredSub = meterRoomUsage(auth.roomId, inBytes + outBuf.length) || subCache.get(auth.roomId);
-    setSubHeaders(res, evaluateSubscription(meteredSub));
+    if (dashOnly) {
+      const meteredDash = meterDashUsage(auth.roomId, inBytes + outBuf.length) || subCache.get(auth.roomId);
+      setDashHeaders(res, meteredDash);
+    } else {
+      const meteredSub = meterRoomUsage(auth.roomId, inBytes + outBuf.length) || subCache.get(auth.roomId);
+      setSubHeaders(res, evaluateSubscription(meteredSub));
+    }
     res.send(outBuf);
   } catch (e) {
     res.status(504).json({ error: e.message === 'timeout' ? 'انتهى وقت الانتظار' : e.message });
   }
+}
+
+// ── نسخة احتياطية خاصة بلوحة المتابعة فقط (قراءة /api/data بلا خصم من باقة الزبون)
+app.post('/api/dashboard-backup/:roomId', rateLimit(60), async (req, res) => {
+  const auth = await authorizeCloudRequest(req, res, { requirePosLive: true, dashOnly: true });
+  if (!auth) return;
+  return _forwardRelayToPos(req, res, auth, { method: 'GET', path: '/api/data', body: '', inBytes: 0, dashOnly: true });
+});
+
+// ── جسر تشغيل نقطة البيع عن بُعد (الهاتف السحابي) — يمرّر طلب REST إلى الحاسوب عبر الغرفة
+app.post('/api/relay/:roomId', rateLimit(600), async (req, res) => {
+  const auth = await authorizeCloudRequest(req, res, { requirePosLive: true, enforceSub: true });
+  if (!auth) return;
+  const { method, path, body } = req.body || {};
+  if (!path) return res.status(400).json({ error: 'path مطلوب' });
+  const reqBodyStr = typeof body === 'string' ? body : (body ? JSON.stringify(body) : '');
+  const inBytes = Buffer.byteLength(reqBodyStr, 'utf8') + Buffer.byteLength(String(path), 'utf8');
+  return _forwardRelayToPos(req, res, auth, { method, path, body, inBytes, dashOnly: false });
 });
 
 wss.on('connection', (ws, req) => {
