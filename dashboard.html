@@ -380,22 +380,31 @@ body {
 .rpt-banner.warn { background: #fffbeb; border: 1px solid #fde68a; color: #b45309; }
 .rpt-banner.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 11px; }
 
-.rpt-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
-.rpt-inv-grid   { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
-.rpt-charts-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 12px; }
+.rpt-stats-grid   { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+.rpt-stats-grid-9 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+.rpt-inv-grid     { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.rpt-charts-grid  { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 12px; }
 .rpt-compare-grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
-.rpt-urgent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.rpt-urgent-grid  { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.rpt-peak-grid    { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+@media (max-width: 719px) {
+  .rpt-stats-grid-9 > :last-child { grid-column: span 2; }
+}
 @media (min-width: 720px) {
-  .rpt-stats-grid { grid-template-columns: repeat(4, 1fr); }
-  .rpt-charts-grid { grid-template-columns: 1fr 1fr; }
+  .rpt-stats-grid   { grid-template-columns: repeat(4, 1fr); }
+  .rpt-stats-grid-9 { grid-template-columns: repeat(3, 1fr); }
+  .rpt-charts-grid  { grid-template-columns: 1fr 1fr; }
   .rpt-compare-grid { grid-template-columns: repeat(3, 1fr); }
-  .rpt-urgent-grid { grid-template-columns: repeat(4, 1fr); }
+  .rpt-urgent-grid  { grid-template-columns: repeat(4, 1fr); }
+  .rpt-peak-grid    { grid-template-columns: repeat(5, 1fr); }
 }
 
 .rpt-stat-mini {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
   padding: 11px 12px; box-shadow: var(--shadow-sm); display: flex; align-items: center; gap: 10px;
 }
+.rpt-stat-mini.clickable { cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.rpt-stat-mini.clickable:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
 .rpt-stat-mini .m-ico {
   width: 36px; height: 36px; border-radius: var(--radius-sm);
   display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;
@@ -566,9 +575,9 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
 <div class="page" id="page-reports">
   <div class="rpt-toolbar">
     <div class="filter-bar" style="margin-bottom:0">
-      <button class="filter-btn active" data-period="today" onclick="filterReports('today',this)">اليوم</button>
+      <button class="filter-btn" data-period="today" onclick="filterReports('today',this)">اليوم</button>
       <button class="filter-btn" data-period="week" onclick="filterReports('week',this)">الأسبوع</button>
-      <button class="filter-btn" data-period="month" onclick="filterReports('month',this)">الشهر</button>
+      <button class="filter-btn active" data-period="month" onclick="filterReports('month',this)">الشهر</button>
       <button class="filter-btn" data-period="all" onclick="filterReports('all',this)">الكل</button>
     </div>
     <div class="rpt-date-wrap">
@@ -633,12 +642,14 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     throw new Error('missing dashboard token');
   }
   let _data = null; // cached full data
-  let _reportPeriod = 'today';
+  let _reportPeriod = 'month';
   let _reportFrom = '';
   let _reportTo = '';
   let _reportTab = 'invoices';
   let _reportRowLimit = 50;
   let _reportTopLimit = 50;
+  let _advCustLimit = 50;
+  let _resRowLimit = 50;
   let _rptInvoiceQuery = '';
   let _rptChartGran = 'daily';
   let _urgentActiveTab = null;
@@ -687,20 +698,21 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     if (isNaN(d.getTime())) return str.slice(0, 10);
     return _fmtDateStr(d);
   }
+  function _inPeriod(isoOrDate, period, from, to, t, m, swStr) {
+    const ld = localDateStr(isoOrDate);
+    if (!ld) return period === 'all' && !from && !to;
+    if (from && ld < from) return false;
+    if (to   && ld > to)   return false;
+    if (period === 'today') return ld === t;
+    if (period === 'week')  return ld >= swStr;
+    if (period === 'month') return ld.slice(0, 7) === m;
+    return true; // all
+  }
   // فلترة أي قائمة (مبيعات/مشتريات) حسب الفترة، بنفس تعريف الفترات المستعملة في التطبيق
   function filterByPeriod(list, period, dateField, from, to) {
     dateField = dateField || 'date';
     const t = today(), m = thisMonth(), swStr = _fmtDateStr(startOfWeek());
-    return (list || []).filter(x => {
-      const ld = localDateStr(x && x[dateField]);
-      if (!ld) return period === 'all' && !from && !to;
-      if (from && ld < from) return false;
-      if (to   && ld > to)   return false;
-      if (period === 'today') return ld === t;
-      if (period === 'week')  return ld >= swStr;
-      if (period === 'month') return ld.slice(0, 7) === m;
-      return true; // all
-    });
+    return (list || []).filter(x => _inPeriod(x && x[dateField], period, from, to, t, m, swStr));
   }
   // خريطة اسم المنتج -> سعر التكلفة (لحساب الربح)
   function _productMaps() {
@@ -850,11 +862,28 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   // خسائر المخزون والمصاريف للفترة — نفس فلترة reports.js بالتطبيق (via filterByPeriod)
   function computeStats(period, from, to) {
     const pMaps = _productMaps();
-    const periodAll = filterByPeriod(_data?.sales, period, 'date', from, to);
-    const filtered = periodAll.filter(s => !s.isInitialDebt);
-    const revenue = filtered.reduce((s, x) => s + (x.total || 0), 0);
-    const paid    = filtered.reduce((s, x) => s + (x.paid || 0), 0);
-    const returns = filtered.reduce((s, x) => s + (x.returnedTotal || 0), 0);
+    const tStr = today(), mStr = thisMonth(), swStr = _fmtDateStr(startOfWeek());
+    const allSalesArr = _data?.sales || [];
+    const allSaleIds  = new Set(allSalesArr.map(s => s.id));
+    const periodAll   = filterByPeriod(allSalesArr, period, 'date', from, to);
+    const filtered    = periodAll.filter(s => !s.isInitialDebt);
+    const filteredIds = new Set(filtered.map(s => s.id));
+
+    const allReturns = _data?.saleReturns || [];
+    const barcodeReturns = allReturns.filter(r =>
+      r && r.byBarcode && !allSaleIds.has(r.saleId) && _inPeriod(r.date, period, from, to, tStr, mStr, swStr)
+    );
+    const barcodeReturnedTotal = barcodeReturns.reduce((s, r) => s + (r.total || 0), 0);
+    const barcodeReturnedCost  = barcodeReturns.reduce((s, r) => s + (r.cost || 0), 0);
+    const returnsFromTable = allReturns
+      .filter(r => r && (filteredIds.has(r.saleId) || (!allSaleIds.has(r.saleId) && _inPeriod(r.date, period, from, to, tStr, mStr, swStr))))
+      .reduce((s, r) => s + (r.total || 0), 0);
+    const returnsFromSales = filtered.reduce((s, x) => s + (x.returnedTotal || 0), 0);
+    const returns = (allReturns.length > 0 || returnsFromTable > 0) ? returnsFromTable : returnsFromSales;
+
+    const rawRevenue = filtered.reduce((s, x) => s + (x.total || 0), 0);
+    const revenue    = Math.max(0, rawRevenue - barcodeReturnedTotal);
+    const paid       = filtered.reduce((s, x) => s + (x.paid || 0), 0);
 
     const estMode = getProfitEstimateMode();
     const estRate = getProfitEstimateRate();
@@ -868,6 +897,8 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       itemsWithCost += bd.knownLines;
       itemsWithoutCost += bd.unknownLines;
     });
+    costedRev = Math.max(0, costedRev - barcodeReturnedTotal);
+    knownCost = Math.max(0, knownCost - barcodeReturnedCost);
     const knownProfit = costedRev - knownCost;
     const estProfit   = estimateProfitOnRevenue(unknownRev);
     const estCost     = estMode === 'none' ? 0 : (unknownRev - estProfit);
@@ -892,12 +923,19 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const debt = (period === 'all' && !from && !to)
       ? (_data?.customers || []).reduce((s, c) => s + Math.max(0, c.debt || 0), 0)
       : periodAll.reduce((s, x) => s + Math.max(0, (x.total || 0) - (x.paid || 0)), 0);
+
+    const allRes       = _data?.reservations || [];
+    const activeRes    = allRes.filter(r => r.status === 'active');
+    const resRemain    = activeRes.reduce((s, r) => s + Math.max(0, (r.total || 0) - (r.paid || 0)), 0);
+    const supplierDebt = (_data?.suppliers || []).reduce((s, sup) => s + Math.max(0, sup.debt || 0), 0);
+
     return {
-      pMaps, periodAll, filtered, revenue, paid, returns, profit, grossProfit,
+      pMaps, periodAll, filtered, revenue, paid, returns, barcodeReturns, profit, grossProfit,
       knownProfit, estProfit, estCost, realCost, costedRev, unknownRev,
       itemsWithCost, itemsWithoutCost, costCoverage, estMode, estRate,
       isEstimated, profitUnknown, profitPartial, profitMargin, netMargin,
-      losses, expenses, purchTotal, lossValue, expensesValue, debt, count: filtered.length
+      losses, expenses, purchTotal, lossValue, expensesValue, debt,
+      activeResCount: activeRes.length, resRemain, supplierDebt, count: filtered.length
     };
   }
 
@@ -1199,7 +1237,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       if (subHdr) renderQuotaBanner(subHdr);
       const d = await res.json();
       if (d.error) throw new Error(d.error);
-      _data = d;
+      _data = _finalizeData(d, d);
       _retryCount = 0;
       renderAll();
       setConn('connected', '✅ ' + nowTime());
@@ -1228,11 +1266,12 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   //  أول فتح: تنزيل كامل مرة واحدة على دفعات مضغوطة. بعدها نطلب فقط ما تغيّر منذ
   //  آخر رقم تسلسلي (since). البيانات تبقى على هذا الجهاز: تظهر فوراً ولو كان المحل مغلقاً.
   // ═══════════════════════════════════════════════════════════════════════
-  const SYNC_TABLES = ['products', 'customers', 'sales', 'purchases', 'expenses', 'stockLosses'];
+  const SYNC_TABLES = ['products', 'customers', 'suppliers', 'sales', 'purchases', 'expenses', 'stockLosses', 'reservations', 'saleReturns'];
+  const SYNC_SETTINGS = ['currency', 'cash_drawer', 'cash_history', 'store_settings', 'barcode_sale_returns'];
   const _mem = {};
   SYNC_TABLES.forEach(t => { _mem[t] = new Map(); });
   let _settings = {};
-  let _meta = { epoch: '', seq: 0, partial: false, lastSync: 0, deltaOk: false };
+  let _meta = { epoch: '', seq: 0, partial: false, lastSync: 0, deltaOk: false, v: 2 };
   let _idb = null;
   let _legacy = false;   // POS قديم لا يدعم /api/dashboard-delta
   let _syncing = false;
@@ -1241,11 +1280,13 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     return new Promise(resolve => {
       try {
         if (!window.indexedDB) return resolve(null);
-        const req = indexedDB.open('vendix-dash-' + roomId, 1);
+        const req = indexedDB.open('vendix-dash-' + roomId, 2);
         req.onupgradeneeded = () => {
           const db = req.result;
-          db.createObjectStore('meta');
-          SYNC_TABLES.forEach(t => db.createObjectStore(t, { keyPath: 'id' }));
+          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+          SYNC_TABLES.forEach(t => {
+            if (!db.objectStoreNames.contains(t)) db.createObjectStore(t, { keyPath: 'id' });
+          });
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -1302,6 +1343,8 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     SYNC_TABLES.forEach((t, i) => all[i].forEach(r => _mem[t].set(r.id, r)));
     _settings = (await idbGetMeta('settings')) || {};
     _meta = Object.assign(_meta, st);
+    if ((st.v || 1) < 2) { _meta.epoch = '__v2__'; _meta.seq = 0; }
+    _meta.v = 2;
     return !_meta.partial; // مزامنة أولى لم تكتمل → لا نعرض بيانات ناقصة
   }
 
@@ -1326,24 +1369,80 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     return changed;
   }
 
-  // يبني الكائن الذي تعرضه الصفحات من النسخة المحلية (نفس الشكل الذي كان يأتي من /dashboard-full)
-  function buildData() {
-    const byIdDesc = (a, b) => b.id - a.id;
-    const products = Array.from(_mem.products.values());
-    _data = {
-      currency: _settings.currency || 'DA',
-      products: products,
-      customers: Array.from(_mem.customers.values()),
-      sales: Array.from(_mem.sales.values()).sort(byIdDesc),
-      purchases: Array.from(_mem.purchases.values()).sort(byIdDesc),
-      expenses: Array.from(_mem.expenses.values()),
-      stockLosses: Array.from(_mem.stockLosses.values()),
-      cash_drawer: _settings.cash_drawer || '0',
-      cash_history: _settings.cash_history || '[]',
-      low_stock: products
+  // تطبيع موحد للبيانات سواء وصلت من المزامنة التزايدية أو النمط القديم
+  function _finalizeData(raw, settingsObj) {
+    const byIdDesc = (a, b) => (b.id || 0) - (a.id || 0);
+    const products = Array.isArray(raw.products) ? raw.products : [];
+    const sales = (Array.isArray(raw.sales) ? raw.sales : []).map(s => {
+      if (s && !s.isInitialDebt && s.payMethod === 'debt' && Array.isArray(s.items) && s.items.length === 1 &&
+          (s.items[0].isInitialDebt || s.items[0].name === 'دين مبدئي (يدوي)')) {
+        return Object.assign({}, s, { isInitialDebt: true });
+      }
+      return s;
+    }).sort(byIdDesc);
+
+    const retList = Array.isArray(raw.saleReturns) ? raw.saleReturns.slice() : [];
+    const retIds  = new Set(retList.map(r => r && r.id));
+    try {
+      const brRaw = (settingsObj && settingsObj.barcode_sale_returns) || raw.barcode_sale_returns || raw.barcodeSaleReturns;
+      const brArr = typeof brRaw === 'string' ? JSON.parse(brRaw) : brRaw;
+      if (Array.isArray(brArr)) {
+        brArr.forEach(r => {
+          if (r && !retIds.has(r.id)) {
+            retIds.add(r.id);
+            retList.unshift(Object.assign({}, r, { byBarcode: true }));
+          }
+        });
+      }
+    } catch (_) {}
+
+    let profitEstimate = raw.profitEstimate;
+    let profitEstimateManual = raw.profitEstimateManual;
+    try {
+      const ssRaw = (settingsObj && settingsObj.store_settings) || raw.store_settings || raw.storeSettings;
+      const ss = typeof ssRaw === 'string' ? JSON.parse(ssRaw) : ssRaw;
+      if (ss && typeof ss === 'object') {
+        if (!profitEstimate && ss.profitEstimate) profitEstimate = ss.profitEstimate;
+        if (profitEstimateManual === undefined && ss.profitEstimateManual !== undefined) {
+          profitEstimateManual = !!ss.profitEstimateManual;
+        }
+      }
+    } catch (_) {}
+
+    return Object.assign({}, raw, {
+      currency: raw.currency || (settingsObj && settingsObj.currency) || 'DA',
+      products,
+      customers: Array.isArray(raw.customers) ? raw.customers : [],
+      suppliers: Array.isArray(raw.suppliers) ? raw.suppliers : [],
+      sales,
+      purchases: (Array.isArray(raw.purchases) ? raw.purchases : []).slice().sort(byIdDesc),
+      expenses: Array.isArray(raw.expenses) ? raw.expenses : [],
+      stockLosses: Array.isArray(raw.stockLosses) ? raw.stockLosses : [],
+      reservations: (Array.isArray(raw.reservations) ? raw.reservations : []).slice().sort(byIdDesc),
+      saleReturns: retList,
+      profitEstimate,
+      profitEstimateManual,
+      cash_drawer: raw.cash_drawer || (settingsObj && settingsObj.cash_drawer) || '0',
+      cash_history: raw.cash_history || (settingsObj && settingsObj.cash_history) || '[]',
+      low_stock: Array.isArray(raw.low_stock) ? raw.low_stock : products
         .filter(p => (p.stock || 0) <= (p.minStock != null ? p.minStock : 5))
         .map(p => ({ name: p.name, quantity: p.stock, min_stock: p.minStock })),
-    };
+    });
+  }
+
+  // يبني الكائن الذي تعرضه الصفحات من النسخة المحلية (نفس الشكل الذي كان يأتي من /dashboard-full)
+  function buildData() {
+    _data = _finalizeData({
+      products: Array.from(_mem.products.values()),
+      customers: Array.from(_mem.customers.values()),
+      suppliers: Array.from(_mem.suppliers.values()),
+      sales: Array.from(_mem.sales.values()),
+      purchases: Array.from(_mem.purchases.values()),
+      expenses: Array.from(_mem.expenses.values()),
+      stockLosses: Array.from(_mem.stockLosses.values()),
+      reservations: Array.from(_mem.reservations.values()),
+      saleReturns: Array.from(_mem.saleReturns.values()),
+    }, _settings);
   }
 
   function fmtSyncTime(ts) {
@@ -1388,7 +1487,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     return h1.toString(36) + '_' + h2.toString(36);
   }
   const _rowHash = (row) => _fnv64(_canonStr(row));
-  const DASH_SYNC_VER = '20261129-r2';
+  const DASH_SYNC_VER = '20261201-r3';
   const RECON_BUCKET_SIZE = 200;
   function _bucketOfId(id) {
     const n = Math.trunc(Math.abs(Number(id)));
@@ -1476,7 +1575,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     });
 
     const settingHashes = {};
-    ['currency', 'cash_drawer', 'cash_history'].forEach(k => {
+    SYNC_SETTINGS.forEach(k => {
       if (typeof _settings[k] === 'string') settingHashes[k] = _rowHash(_settings[k]);
     });
 
@@ -1920,6 +2019,8 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     if (cEl) cEl.style.display = 'none';
     _reportRowLimit = 50;
     _reportTopLimit = 50;
+    _advCustLimit = 50;
+    _resRowLimit = 50;
     _deadPage = 1;
     _urgentPage = 1;
     document.querySelectorAll('#page-reports .filter-btn').forEach(b => b.classList.remove('active'));
@@ -1940,14 +2041,16 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     }
     _reportRowLimit = 50;
     _reportTopLimit = 50;
+    _advCustLimit = 50;
+    _resRowLimit = 50;
     _deadPage = 1;
     _urgentPage = 1;
     if (_data) renderReports();
   };
 
   window.clearReportDates = () => {
-    const btn = document.querySelector('#page-reports .filter-btn[data-period="today"]');
-    window.filterReports('today', btn);
+    const btn = document.querySelector('#page-reports .filter-btn[data-period="month"]');
+    window.filterReports('month', btn);
   };
 
   window.switchReportTab = (tab) => {
@@ -1972,6 +2075,18 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     _reportTopLimit += 100;
     const body = document.getElementById('rptTabBody');
     if (body && _lastRptCtx) body.innerHTML = _buildTopTabHtml(_lastRptCtx);
+  };
+
+  window.showMoreAdvCust = () => {
+    _advCustLimit += 100;
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'advanced') body.innerHTML = _buildAdvancedTabHtml(_lastRptCtx);
+  };
+
+  window.showMoreResRows = () => {
+    _resRowLimit += 100;
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'reservations') body.innerHTML = _buildReservationsTabHtml(_lastRptCtx);
   };
 
   window.setRptChartGran = (g) => {
@@ -2023,8 +2138,13 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const netPaid   = Math.max(0, (s.paid || 0) - returned);
     const profit    = saleProfitJs(s, pMaps);
     const isEst     = saleProfitIsEstimatedJs(s, pMaps);
-    const customer  = (s.customer === 'نقدي' || s.customer === 'cash' || !s.customer) ? 'زبون نقدي' : s.customer;
-    const payLabel  = netPaid >= netTotal ? 'نقدي' : netPaid > 0 ? 'جزئي' : 'آجل (دين)';
+    const customer   = (s.customer === 'نقدي' || s.customer === 'cash' || !s.customer) ? 'زبون نقدي' : s.customer;
+    const payLabel   = s.payMethod === 'debt' ? 'دين'
+                     : s.payMethod === 'partial' ? 'دفع جزئي'
+                     : s.payMethod ? 'نقدي'
+                     : (netPaid >= netTotal ? 'نقدي' : netPaid > 0 ? 'دفع جزئي' : 'دين');
+    const sellerName = s.seller || '—';
+    const saleTime   = s.time || '—';
 
     const itemsHtml = (s.items || []).map(i => {
       const isAdj = !!i.isManual;
@@ -2042,7 +2162,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;gap:8px">
         <div>
           <div style="font-size:19px;font-weight:900;color:#1e3a8a">#${simpleInvoiceNo(s.id)}</div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:2px">📅 ${esc(localDateStr(s.date) || s.date || '—')}${s.time ? ' · 🕒 ' + esc(s.time) : ''}</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px">📅 ${esc(localDateStr(s.date) || s.date || '—')}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
           <span class="badge ${netPaid >= netTotal ? 'badge-green' : 'badge-red'}">${netPaid >= netTotal ? 'مدفوع' : 'دين'}</span>
@@ -2057,6 +2177,14 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         <div style="background:var(--bg);border-radius:10px;padding:9px 12px">
           <div style="font-size:11px;color:var(--text-3)">طريقة الدفع</div>
           <div style="font-weight:800;color:#15803d;margin-top:2px">${payLabel}</div>
+        </div>
+        <div style="background:var(--bg);border-radius:10px;padding:9px 12px">
+          <div style="font-size:11px;color:var(--text-3)">🧑‍💼 البائع</div>
+          <div style="font-weight:800;color:#1e3a8a;margin-top:2px">${esc(sellerName)}</div>
+        </div>
+        <div style="background:var(--bg);border-radius:10px;padding:9px 12px">
+          <div style="font-size:11px;color:var(--text-3)">🕐 الوقت</div>
+          <div style="font-weight:800;color:var(--text-2);margin-top:2px">${esc(saleTime)}</div>
         </div>
       </div>
       <div class="tbl-wrap" style="margin-bottom:12px">
@@ -2148,6 +2276,52 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     </svg></div>`;
   }
 
+  function _svgDualBarsLine(items, barColor, lineColor, C) {
+    if (!items || !items.length || !items.some(x => (x.count || 0) > 0 || (x.value || 0) > 0)) {
+      return '<div class="empty-state" style="padding:18px"><p>لا توجد بيانات للعرض</p></div>';
+    }
+    const maxCnt = Math.max(...items.map(x => x.count || 0), 1);
+    const maxVal = Math.max(...items.map(x => x.value || 0), 1);
+    const barW = items.length > 14 ? 26 : 44;
+    const gap  = items.length > 14 ? 8 : 12;
+    const padL = 14, padR = 14, padT = 22, padB = 34, chartH = 120;
+    const svgW = Math.max(320, padL + padR + items.length * (barW + gap));
+    const svgH = padT + chartH + padB;
+    let bars = '', labels = '';
+    const pts = [];
+    items.forEach((it, idx) => {
+      const x = padL + idx * (barW + gap);
+      const cnt = it.count || 0, val = it.value || 0;
+      const h = cnt > 0 ? Math.max(4, Math.round((cnt / maxCnt) * chartH)) : 0;
+      const y = padT + chartH - h;
+      const op = cnt > 0 ? (0.30 + (cnt / maxCnt) * 0.70).toFixed(2) : '0.15';
+      const cy = padT + chartH - Math.round((val / maxVal) * (chartH - 8));
+      const cx = x + barW / 2;
+      pts.push({ cx, cy, cnt, val, label: it.label });
+      const tip = `${it.label}: ${cnt} فاتورة · ${fmt(val)} ${C}`;
+      bars += `<g><title>${esc(tip)}</title>
+        <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="5" fill="${barColor}" opacity="${op}"/>
+        ${cnt > 0 ? `<text x="${cx}" y="${y - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">${cnt}</text>` : ''}
+      </g>`;
+      labels += `<text x="${cx}" y="${padT + chartH + 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">${esc(it.label)}</text>`;
+      if (val > 0) {
+        labels += `<text x="${cx}" y="${padT + chartH + 28}" text-anchor="middle" font-size="8.5" fill="${lineColor}">${esc(_fmtShort(val))}</text>`;
+      }
+    });
+    const polyPts = pts.map(p => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(' ');
+    const dots = pts.map(p => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p.val > 0 ? 3.5 : 2}" fill="${lineColor}" stroke="#fff" stroke-width="1"><title>${esc(`${p.label}: ${p.cnt} فاتورة · ${fmt(p.val)} ${C}`)}</title></circle>`).join('');
+    return `<div style="overflow-x:auto"><svg viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" style="display:block;min-width:100%">
+      <line x1="${padL}" y1="${padT + chartH}" x2="${svgW - padR}" y2="${padT + chartH}" stroke="#e2e8f0" stroke-width="1.5"/>
+      ${bars}
+      <polyline fill="none" stroke="${lineColor}" stroke-width="2" stroke-linejoin="round" points="${polyPts}"/>
+      ${dots}${labels}
+    </svg>
+    <div style="display:flex;gap:14px;justify-content:center;font-size:11px;color:var(--text-3);margin-top:4px">
+      <span style="display:inline-flex;align-items:center;gap:4px"><span style="width:9px;height:9px;border-radius:2px;background:${barColor};display:inline-block"></span>عدد الفواتير</span>
+      <span style="display:inline-flex;align-items:center;gap:4px"><span style="width:12px;height:3px;border-radius:2px;background:${lineColor};display:inline-block"></span>الإيراد</span>
+    </div></div>`;
+  }
+
   function _svgDonutHtml(paid, debt, realCost, C) {
     const segs = [
       { label: 'المقبوضات', value: Math.max(0, paid), color: '#10B981' },
@@ -2199,24 +2373,54 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   function _buildInvoicesTableHtml(ctx) {
     const { stats, C } = ctx;
     const q = _rptInvoiceQuery;
-    const list = q
+    const saleList = q
       ? stats.filtered.filter(s => String(simpleInvoiceNo(s.id)).includes(q) || String(s.id).includes(q))
       : stats.filtered;
-    if (!list.length) {
+    const retList = q ? [] : (stats.barcodeReturns || []);
+    const combined = saleList.map(s => ({
+      kind: 'sale',
+      d: (localDateStr(s.date) || String(s.date || '')) + ' ' + String(s.time || ''),
+      row: s
+    })).concat(retList.map(r => ({
+      kind: 'ret',
+      d: (localDateStr(r.date) || String(r.date || '')) + ' ' + String(r.time || ''),
+      row: r
+    }))).sort((a, b) => b.d.localeCompare(a.d) || ((b.row.id || 0) - (a.row.id || 0)));
+
+    if (!combined.length) {
       return '<div class="empty-state" style="padding:20px"><p>لا توجد فواتير مطابقة</p></div>';
     }
-    const lim = Math.min(_reportRowLimit, list.length);
-    const rows = list.slice(0, lim).map(s => {
+    const lim = Math.min(_reportRowLimit, combined.length);
+    const rows = combined.slice(0, lim).map(entry => {
+      if (entry.kind === 'ret') {
+        const r = entry.row;
+        const qty = (r.items || []).reduce((a, i) => a + (i.qty || 1), 0);
+        const margin = (r.total || 0) - (r.cost || 0);
+        return `<tr style="background:#faf5ff">
+          <td><span class="badge badge-purple" style="font-size:10px">فاتورة إرجاع</span></td>
+          <td style="color:var(--text-2);white-space:nowrap">${esc(localDateStr(r.date) || r.date || '—')}${r.time ? `<div style="font-size:10px;color:#7e22ce;font-weight:700;margin-top:2px">🕒 ${esc(r.time)}</div>` : ''}</td>
+          <td style="font-weight:700;color:#7e22ce">📷 مسح باركود</td>
+          <td style="text-align:center">${qty}</td>
+          <td style="font-weight:800;color:#b91c1c;white-space:nowrap">- ${fmt(r.total || 0)}</td>
+          <td style="color:var(--text-3)">—</td>
+          <td style="font-weight:700;color:#7e22ce;white-space:nowrap">${fmt(r.total || 0)}</td>
+          <td style="font-weight:800;color:#b91c1c;white-space:nowrap">- ${fmt(margin)}</td>
+          <td><span class="badge badge-purple">فاتورة إرجاع</span></td>
+        </tr>`;
+      }
+      const s = entry.row;
       const orig = (s.originalTotal && s.originalTotal > s.total) ? s.originalTotal : ((s.total || 0) + (s.returnedTotal || 0));
       const ret  = s.returnedTotal || 0;
+      const netTotal = s.total || 0;
+      const netPaid  = Math.max(0, (s.paid || 0) - ret);
       const p    = saleProfitJs(s, stats.pMaps);
       const est  = p !== null && saleProfitIsEstimatedJs(s, stats.pMaps);
       const cust = (s.customer === 'نقدي' || s.customer === 'cash' || !s.customer) ? 'زبون نقدي' : s.customer;
       const itemsCnt = (s.items || []).filter(i => !i.isManual).length;
-      const paidOk = (s.paid || 0) >= orig;
+      const paidOk = netPaid >= netTotal;
       return `<tr class="clickable" onclick="showSaleDetail(${s.id})">
         <td style="font-weight:800;color:var(--text-3);white-space:nowrap">#${simpleInvoiceNo(s.id)}${(s.hasReturn || ret > 0) ? ' <span class="badge badge-orange" style="font-size:10px;padding:1px 6px">مرتجع</span>' : ''}</td>
-        <td style="color:var(--text-2);white-space:nowrap">${esc(localDateStr(s.date) || s.date || '—')}</td>
+        <td style="color:var(--text-2);white-space:nowrap">${esc(localDateStr(s.date) || s.date || '—')}${s.time ? `<div style="font-size:10px;color:#1e3a8a;font-weight:700;margin-top:2px">🕒 ${esc(s.time)}</div>` : ''}</td>
         <td style="font-weight:700">${esc(cust)}</td>
         <td style="text-align:center">${itemsCnt}</td>
         <td style="font-weight:800;color:#1e3a8a;white-space:nowrap">${fmt(orig)}</td>
@@ -2226,12 +2430,12 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         <td><span class="badge ${paidOk ? 'badge-green' : 'badge-red'}">${paidOk ? 'مدفوع' : 'دين'}</span></td>
       </tr>`;
     }).join('');
-    const rest = list.length - lim;
+    const rest = combined.length - lim;
     return `<div class="tbl-wrap"><table class="rpt-tbl">
       <thead><tr><th>#</th><th>التاريخ</th><th>الزبون</th><th style="text-align:center">الأصناف</th><th>الإجمالي</th><th>المدفوع</th><th>مُرجَع</th><th>الربح</th><th>الحالة</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    ${rest > 0 ? `<div class="pager-row"><button class="pager-btn" onclick="showMoreRptRows()">عرض المزيد (+${rest}) ▾</button><span style="color:var(--text-3)">${lim} / ${list.length}</span></div>` : ''}`;
+    ${rest > 0 ? `<div class="pager-row"><button class="pager-btn" onclick="showMoreRptRows()">عرض المزيد (+${rest}) ▾</button><span style="color:var(--text-3)">${lim} / ${combined.length}</span></div>` : ''}`;
   }
 
   function _buildInvoicesTabHtml(ctx) {
@@ -2337,7 +2541,8 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const lmS = realAll.filter(s => localDateStr(s.date).slice(0, 7) === lmStr);
     const tw = sumTot(twS), lw = sumTot(lwS), tm = sumTot(tmS), lm = sumTot(lmS);
     const pctTag = (curr, prev) => {
-      if (prev <= 0) return '';
+      if (prev <= 0 && curr <= 0) return '';
+      if (prev <= 0) return `<div style="font-size:11px;font-weight:800;color:#15803d;margin-top:4px">+100% مقابل الفترة السابقة (${fmt(0)} ${C})</div>`;
       const pct = Math.round(((curr - prev) / prev) * 100);
       const col = curr >= prev ? '#15803d' : '#b91c1c';
       return `<div style="font-size:11px;font-weight:800;color:${col};margin-top:4px">${pct >= 0 ? '+' : ''}${pct}% مقابل الفترة السابقة (${fmt(prev)} ${C})</div>`;
@@ -2375,7 +2580,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       }
       buckets[key] = (buckets[key] || 0) + (s.total || 0);
     });
-    const perfItems = Object.keys(buckets).sort().slice(-30).map(k => ({
+    const perfItems = Object.keys(buckets).sort().map(k => ({
       label: _rptChartGran === 'monthly' ? k : k.slice(5),
       value: buckets[k]
     }));
@@ -2422,6 +2627,8 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const custList = Object.values(custMap).map(c => ({ ...c, debt: debtMap[c.name] || 0 })).sort((a, b) => b.total - a.total);
     const namedCusts = custList.filter(c => c.name !== 'زبون نقدي');
     const totalDebtAll = (_data?.customers || []).reduce((s, c) => s + Math.max(0, c.debt || 0), 0);
+    const custLim = Math.min(_advCustLimit, custList.length);
+    const custRest = custList.length - custLim;
     const custHtml = `
       <div class="rpt-compare-grid" style="margin-bottom:10px">
         ${_miniStat('👥', '#f3e5f5', '#4c1d95', 'الزبائن المسجلون', `${namedCusts.length} زبون`)}
@@ -2430,16 +2637,16 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       </div>
       ${custList.length ? `<div class="tbl-wrap"><table class="rpt-tbl">
         <thead><tr><th>الزبون</th><th style="text-align:center">الفواتير</th><th>المشتريات</th><th>الدين الحالي</th><th>الحالة</th></tr></thead>
-        <tbody>${custList.slice(0, 40).map(c => `<tr>
+        <tbody>${custList.slice(0, custLim).map(c => `<tr>
           <td style="font-weight:700;color:#4c1d95">${esc(c.name)}</td>
           <td style="text-align:center">${c.count}</td>
           <td style="font-weight:800">${fmt(c.total)} ${C}</td>
           <td style="font-weight:700;color:${c.debt > 0 ? '#b91c1c' : '#15803d'}">${c.debt > 0 ? fmt(c.debt) + ' ' + C : '✓'}</td>
           <td><span class="badge ${c.debt > 0 ? 'badge-red' : 'badge-green'}">${c.debt > 0 ? 'دين' : 'مسدد'}</span></td>
         </tr>`).join('')}</tbody>
-      </table></div>` : ''}`;
+      </table></div>${custRest > 0 ? `<div class="pager-row"><button class="pager-btn" onclick="showMoreAdvCust()">عرض المزيد (+${custRest}) ▾</button><span style="color:var(--text-3)">${custLim} / ${custList.length}</span></div>` : ''}` : ''}`;
 
-    // 5. Peak Days (+ Hours if available in future syncs)
+    // 5. Peak Days & Hours (5 stat cards + dual-metric charts matching desktop)
     const DAY_NAMES = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
     const dayCnt = new Array(7).fill(0), dayRev = new Array(7).fill(0);
     const hourCnt = new Array(24).fill(0), hourRev = new Array(24).fill(0);
@@ -2455,19 +2662,29 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         if (!isNaN(h) && h >= 0 && h < 24) { hourCnt[h]++; hourRev[h] += s.total || 0; withTime++; }
       }
     });
-    const bestDayCntIdx = dayCnt.indexOf(Math.max(...dayCnt));
-    const bestDayRevIdx = dayRev.indexOf(Math.max(...dayRev));
+    const bestDayCntIdx  = dayCnt.indexOf(Math.max(...dayCnt));
+    const bestDayRevIdx  = dayRev.indexOf(Math.max(...dayRev));
+    const bestHourCntIdx = hourCnt.indexOf(Math.max(...hourCnt));
+    const bestHourRevIdx = hourRev.indexOf(Math.max(...hourRev));
+    const fmtHourRange   = h => `${String(h).padStart(2, '0')}:00 – ${String(h + 1).padStart(2, '0')}:00`;
     const dayOrder = [6, 0, 1, 2, 3, 4, 5];
-    const peakDaysItems = dayOrder.map(i => ({ label: DAY_NAMES[i], value: dayRev[i], sub: dayCnt[i] ? `${dayCnt[i]} ف` : '' }));
+    const peakDaysItems  = dayOrder.map(i => ({ label: DAY_NAMES[i], count: dayCnt[i], value: dayRev[i] }));
+    const peakHoursItems = Array.from({ length: 24 }, (_, h) => ({ label: String(h).padStart(2, '0'), count: hourCnt[h], value: hourRev[h] }));
     const peakHtml = `
-      <div class="rpt-inv-grid" style="margin-bottom:10px">
+      <div class="rpt-peak-grid">
         ${_miniStat('📅', '#dcfce7', '#15803d', 'أكثر يوم فواتير', dayCnt[bestDayCntIdx] > 0 ? DAY_NAMES[bestDayCntIdx] : '—', dayCnt[bestDayCntIdx] > 0 ? `${dayCnt[bestDayCntIdx]} فاتورة` : '')}
-        ${_miniStat('💵', '#e0f2fe', '#0369a1', 'أعلى يوم إيراداً', dayRev[bestDayRevIdx] > 0 ? DAY_NAMES[bestDayRevIdx] : '—', dayRev[bestDayRevIdx] > 0 ? `${fmt(dayRev[bestDayRevIdx])} ${C}` : '')}
+        ${_miniStat('💵', '#ccfbf1', '#0f766e', 'أعلى يوم إيراداً', dayRev[bestDayRevIdx] > 0 ? DAY_NAMES[bestDayRevIdx] : '—', dayRev[bestDayRevIdx] > 0 ? `${fmt(dayRev[bestDayRevIdx])} ${C}` : '')}
+        ${_miniStat('⏰', '#e0e7ff', '#1e3a8a', 'أكثر ساعة فواتير', hourCnt[bestHourCntIdx] > 0 ? fmtHourRange(bestHourCntIdx) : '—', hourCnt[bestHourCntIdx] > 0 ? `${hourCnt[bestHourCntIdx]} فاتورة` : '')}
+        ${_miniStat('🕒', '#ede9fe', '#4c1d95', 'أعلى ساعة إيراداً', hourRev[bestHourRevIdx] > 0 ? fmtHourRange(bestHourRevIdx) : '—', hourRev[bestHourRevIdx] > 0 ? `${fmt(hourRev[bestHourRevIdx])} ${C}` : '')}
+        ${_miniStat('📊', '#fff3e0', '#e65100', 'فواتير بالوقت', `${withTime} / ${stats.count}`, withTime > 0 ? 'موزعة بالساعة' : 'تنتظر وقت الفاتورة')}
       </div>
-      ${_svgVerticalBars(peakDaysItems, '#10B981', C)}
+      <div style="margin-top:8px">
+        <div style="font-size:12px;font-weight:800;color:#1e3a8a;margin-bottom:6px">📅 توزيع المبيعات حسب أيام الأسبوع</div>
+        ${_svgDualBarsLine(peakDaysItems, '#10B981', '#e65100', C)}
+      </div>
       ${withTime > 0
-        ? `<div style="margin-top:12px"><div style="font-size:12px;font-weight:800;color:#1e3a8a;margin-bottom:6px">🕒 توزيع المبيعات حسب الساعة</div>${_svgVerticalBars(Array.from({length:24},(_,h)=>({label:String(h).padStart(2,'0'),value:hourRev[h],sub:hourCnt[h]?hourCnt[h]+'ف':''})), '#2B5CE6', C)}</div>`
-        : '<div style="font-size:11px;color:var(--text-3);margin-top:8px">ℹ️ مخطط ساعات الذروة (الساعة) يظهر تلقائياً عند توفر وقت الفاتورة في المزامنة.</div>'}`;
+        ? `<div style="margin-top:14px"><div style="font-size:12px;font-weight:800;color:#1e3a8a;margin-bottom:6px">🕒 توزيع المبيعات حسب الساعة</div>${_svgDualBarsLine(peakHoursItems, '#2B5CE6', '#e65100', C)}</div>`
+        : '<div style="font-size:11px;color:var(--text-3);margin-top:10px">ℹ️ مخطط ساعات الذروة يظهر تلقائياً عند توفر وقت الفاتورة في المزامنة (تأكد من تحديث التطبيق على الحاسوب).</div>'}`;
 
     return `
       <div class="adv-sec"><div class="adv-hdr"><h4>📈 مقارنة الفترات</h4></div>${cmpHtml}</div>
@@ -2575,17 +2792,105 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     </table></div>` + pager;
   }
 
+  function _buildReservationsTabHtml(ctx) {
+    const { C } = ctx;
+    const allRes = (_data?.reservations || []).slice().sort((a, b) => (b.id || 0) - (a.id || 0));
+    const active    = allRes.filter(r => r.status === 'active');
+    const completed = allRes.filter(r => r.status === 'completed');
+    const cancelled = allRes.filter(r => r.status === 'cancelled');
+    const totalRemain    = active.reduce((s, r) => s + Math.max(0, (r.total || 0) - (r.paid || 0)), 0);
+    const totalCollected = allRes.reduce((s, r) => s + (r.paid || 0), 0);
+    const totalGoods     = allRes.filter(r => r.status !== 'cancelled').reduce((s, r) => s + (r.total || 0), 0);
+
+    const cardsHtml = `<div class="rpt-compare-grid" style="margin-bottom:12px">
+      ${_miniStat('🔖', '#eef2ff', '#1e3a8a', 'الحجوزات النشطة', `${active.length} حجز`)}
+      ${_miniStat('✅', '#ccfbf1', '#0f766e', 'الحجوزات المكتملة', `${completed.length} حجز`)}
+      ${_miniStat('💵', '#dcfce7', '#15803d', 'إجمالي المحصّل', `${fmt(totalCollected)} ${C}`)}
+      ${_miniStat('⏳', '#ffedd5', '#ea580c', 'المتبقي عند الزبائن', `${fmt(totalRemain)} ${C}`)}
+      ${_miniStat('📦', '#ede9fe', '#4c1d95', 'إجمالي البضاعة', `${fmt(totalGoods)} ${C}`)}
+      ${_miniStat('❌', '#fee2e2', '#b91c1c', 'الحجوزات الملغاة', `${cancelled.length} حجز`)}
+    </div>`;
+
+    if (!allRes.length) {
+      return cardsHtml + '<div class="empty-state" style="padding:18px"><p>لا توجد حجوزات مسجلة</p></div>';
+    }
+    const statusBadge = s => ({
+      active:    '<span class="badge badge-blue">🟡 نشط</span>',
+      completed: '<span class="badge badge-green">✅ مكتمل</span>',
+      cancelled: '<span class="badge badge-red">❌ ملغى</span>',
+    }[s] || `<span class="badge">${esc(s || '—')}</span>`);
+
+    const lim = Math.min(_resRowLimit, allRes.length);
+    const rows = allRes.slice(0, lim).map(r => {
+      const remain = Math.max(0, (r.total || 0) - (r.paid || 0));
+      return `<tr>
+        <td style="font-weight:700;color:var(--text-3)">#${r.id}</td>
+        <td style="font-weight:700;color:#1e3a8a">${esc(r.customerName || '—')}</td>
+        <td style="color:var(--text-2);white-space:nowrap">${esc(localDateStr(r.date) || r.date || '—')}</td>
+        <td style="font-weight:700;white-space:nowrap">${fmt(r.total || 0)} ${C}</td>
+        <td style="font-weight:700;color:#0f766e;white-space:nowrap">${fmt(r.paid || 0)} ${C}</td>
+        <td style="font-weight:700;color:${remain > 0.01 ? '#ea580c' : '#0f766e'};white-space:nowrap">${fmt(remain)} ${C}</td>
+        <td>${statusBadge(r.status)}</td>
+      </tr>`;
+    }).join('');
+    const rest = allRes.length - lim;
+    return cardsHtml + `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr><th>#</th><th>الزبون</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${rest > 0 ? `<div class="pager-row"><button class="pager-btn" onclick="showMoreResRows()">عرض المزيد (+${rest}) ▾</button><span style="color:var(--text-3)">${lim} / ${allRes.length}</span></div>` : ''}`;
+  }
+
+  function _buildSellerTabHtml(ctx) {
+    const { stats, C } = ctx;
+    const sellersMap = {};
+    stats.filtered.forEach(sale => {
+      const name = (sale.seller || '').trim() || 'غير محدد';
+      if (!sellersMap[name]) sellersMap[name] = { seller: name, orders: 0, revenue: 0, profit: 0 };
+      sellersMap[name].orders += 1;
+      sellersMap[name].revenue += sale.total || 0;
+      (sale.items || []).forEach(it => {
+        if (!_dashIsRealItem(it)) return;
+        sellersMap[name].profit += (_dashLineTotal(it) - _dashLineCost(it, stats.pMaps));
+      });
+    });
+    const list = Object.values(sellersMap).sort((a, b) => b.profit - a.profit);
+    if (!list.length) {
+      return '<div class="empty-state" style="padding:20px"><p>لا توجد مبيعات في هذه الفترة</p></div>';
+    }
+    const top = list[0];
+    const topCard = `<div style="background:#e8f5e9;border:1px solid #bbf7d0;border-radius:12px;padding:14px;margin-bottom:12px">
+      <div style="font-weight:900;color:#1e3a8a;font-size:16px">🏆 ${esc(top.seller)}</div>
+      <div style="font-size:12px;color:#475569;margin-top:4px">${top.orders} فاتورة · المبيعات: ${fmt(top.revenue)} ${C}</div>
+      <div style="font-weight:800;color:#15803d;margin-top:6px;font-size:14px">${fmt(top.profit)} ${C} ربح</div>
+    </div>`;
+    if (list.length <= 1) return topCard;
+    const rows = list.slice(1).map(s => `<tr>
+      <td style="font-weight:700;color:#1e3a8a">${esc(s.seller)}</td>
+      <td style="text-align:center">${s.orders}</td>
+      <td style="font-weight:700;white-space:nowrap">${fmt(s.revenue)} ${C}</td>
+      <td style="font-weight:800;color:${s.profit >= 0 ? '#15803d' : '#b91c1c'};white-space:nowrap">${fmt(s.profit)} ${C}</td>
+    </tr>`).join('');
+    return topCard + `<div class="tbl-wrap"><table class="rpt-tbl">
+      <thead><tr><th>البائع</th><th style="text-align:center">الفواتير</th><th>المبيعات</th><th>الربح</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+  }
+
   function _buildKpiTabHtml(ctx) {
     const { stats, invSnap, deadSorted, catAgg, C } = ctx;
     const real = stats.filtered;
+    const realIds = new Set(real.map(s => s.id));
     let itemsCount = 0, retInvCount = 0;
     real.forEach(s => {
       if ((s.returnedTotal || 0) > 0) retInvCount++;
       (s.items || []).forEach(it => { if (_dashIsRealItem(it)) itemsCount += (it.qty || it.weight || 1); });
     });
+    const allRet = _data?.saleReturns || [];
+    const matchedRet = allRet.filter(r => r && realIds.has(r.saleId));
     const avgBasket = real.length > 0 ? stats.revenue / real.length : 0;
     const avgItems  = real.length > 0 ? itemsCount / real.length : 0;
-    const retRate   = real.length > 0 ? (retInvCount / real.length) * 100 : 0;
+    const retRate   = real.length > 0 ? (((allRet.length > 0 ? matchedRet.length : retInvCount) / real.length) * 100) : 0;
     const alertGrid = `<div class="rpt-stats-grid" style="margin-bottom:10px">
       ${_miniStat('🔴', '#fee2e2', '#dc2626', 'نفد المخزون', invSnap.stockOut.length)}
       ${_miniStat('⚠️', '#fee2e2', '#991b1b', 'مخزون سالب', invSnap.negativeStock.length)}
@@ -2593,10 +2898,10 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       <div onclick="switchReportTab('dead')" style="cursor:pointer">${_miniStat('📦', '#f1f5f9', '#475569', 'مخزون راكد', deadSorted.length, 'اضغط للعرض')}</div>
     </div>`;
     const behavGrid = `<div class="rpt-stats-grid" style="margin-bottom:14px">
+      ${_miniStat('🏭', '#fff3e0', '#ea580c', 'ديون الموردين', `${fmt(stats.supplierDebt)} ${C}`)}
       ${_miniStat('🛍️', '#dbeafe', '#1d4ed8', 'متوسط السلة', `${fmt(avgBasket)} ${C}`)}
       ${_miniStat('🔢', '#ccfbf1', '#0f766e', 'أصناف/فاتورة', fmtDec(avgItems, 1))}
-      ${_miniStat('↩️', '#fce7f3', '#be185d', 'نسبة الفواتير بمرتجع', `${fmtDec(retRate, 1)}%`)}
-      ${_miniStat('💹', '#dcfce7', '#15803d', 'هامش الربح الإجمالي', stats.profitMargin !== null ? `${stats.profitMargin.toFixed(1)}%` : '—')}
+      ${_miniStat('↩️', '#fce7f3', '#be185d', 'معدل الإرجاع', `${fmtDec(retRate, 1)}%`)}
     </div>`;
     const catTbl = `<h4 style="font-size:13px;font-weight:800;color:#1e3a8a;margin-bottom:8px">📂 الربح حسب الفئة</h4>
       ${!catAgg.length ? '<div class="empty-state" style="padding:14px"><p>لا توجد بيانات</p></div>' : `<div class="tbl-wrap"><table class="rpt-tbl">
@@ -2612,14 +2917,16 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
 
   function _renderReportTabShell() {
     const tabs = [
-      { id: 'invoices', lbl: '🧾 فواتير الفترة',   col: '#1e3a8a' },
-      { id: 'top',      lbl: '🔥 أكثر مبيعاً',      col: '#2B5CE6' },
-      { id: 'losses',   lbl: '⚠️ خسائر المخزون',   col: '#b91c1c' },
-      { id: 'expenses', lbl: '💸 المصاريف',         col: '#6d4c41' },
-      { id: 'advanced', lbl: '📊 تحليل متقدم',      col: '#6d28d9' },
-      { id: 'urgent',   lbl: '🛒 شراء عاجل',        col: '#d97706' },
-      { id: 'dead',     lbl: '📦 مخزون راكد',       col: '#795548' },
-      { id: 'kpi',      lbl: '🎯 نظرة عامة',        col: '#0f766e' },
+      { id: 'invoices',     lbl: '🧾 فواتير الفترة',   col: '#1e3a8a' },
+      { id: 'top',          lbl: '🔥 أكثر مبيعاً',      col: '#2B5CE6' },
+      { id: 'losses',       lbl: '⚠️ خسائر المخزون',   col: '#b91c1c' },
+      { id: 'advanced',     lbl: '📊 تحليل متقدم',      col: '#6d28d9' },
+      { id: 'reservations', lbl: '🔖 الحجوزات',         col: '#2563eb' },
+      { id: 'expenses',     lbl: '💸 المصاريف',         col: '#6d4c41' },
+      { id: 'urgent',       lbl: '🛒 شراء عاجل',        col: '#d97706' },
+      { id: 'seller',       lbl: '🏆 أفضل بائع',        col: '#15803d' },
+      { id: 'dead',         lbl: '📦 مخزون راكد',       col: '#795548' },
+      { id: 'kpi',          lbl: '🎯 نظرة عامة',        col: '#0f766e' },
     ];
     const barEl  = document.getElementById('rptTabsBar');
     const bodyEl = document.getElementById('rptTabBody');
@@ -2630,8 +2937,9 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     }).join('');
     const builders = {
       invoices: _buildInvoicesTabHtml, top: _buildTopTabHtml, losses: _buildLossesTabHtml,
-      expenses: _buildExpensesTabHtml, advanced: _buildAdvancedTabHtml, urgent: _buildUrgentTabHtml,
-      dead: _buildDeadTabHtml, kpi: _buildKpiTabHtml,
+      advanced: _buildAdvancedTabHtml, reservations: _buildReservationsTabHtml,
+      expenses: _buildExpensesTabHtml, urgent: _buildUrgentTabHtml,
+      seller: _buildSellerTabHtml, dead: _buildDeadTabHtml, kpi: _buildKpiTabHtml,
     };
     bodyEl.innerHTML = (builders[_reportTab] || _buildInvoicesTabHtml)(_lastRptCtx);
   }
@@ -2705,7 +3013,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         </div>` : `<div class="est-meta">✅ كل مبيعات هذه الفترة مسجل لها سعر شراء (${esc(periodTag)} · ${stats.count} فاتورة)</div>`}
       </div>
       ${warnHtml}${covHtml}
-      <div class="rpt-stats-grid">
+      <div class="rpt-stats-grid-9">
         ${_miniStat('💰', '#eef2ff', '#1e3a8a', 'إجمالي المبيعات', `${fmt(stats.revenue)} ${C}`, `${stats.count} فاتورة`)}
         ${_miniStat('🏷️', '#fff3e0', '#e65100', 'تكلفة المبيعات', `${fmt(stats.realCost)} ${C}`, stats.isEstimated ? 'فعلي + مقدّر' : '')}
         ${_miniStat('📈', '#e0f2f1', stats.grossProfit >= 0 ? '#00695c' : '#b91c1c', 'الربح الإجمالي', gProfTxt, gSub)}
@@ -2714,6 +3022,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         ${_miniStat('🏦', stats.profit >= 0 ? '#dcfce7' : '#fee2e2', stats.profit >= 0 ? '#15803d' : '#b91c1c', 'صافي الربح', nProfTxt, nSub)}
         ${_miniStat('↩️', '#f3e5f5', '#7e22ce', 'المرتجعات', `${fmt(stats.returns)} ${C}`)}
         ${_miniStat('💳', '#fee2e2', '#b91c1c', 'الديون', `${fmt(stats.debt)} ${C}`, `المقبوض: ${fmt(stats.paid)} ${C}`)}
+        <div onclick="switchReportTab('reservations')" style="cursor:pointer">${_miniStat('🔖', '#eef2ff', '#2563eb', `الحجوزات النشطة (${stats.activeResCount})`, `${fmt(stats.resRemain)} ${C}`, 'اضغط للتفاصيل')}</div>
       </div>
       <div class="rpt-inv-grid">
         ${_miniStat('📦', '#ede9fe', '#4c1d95', 'تكلفة المخزون الحالي', `${fmt(inventoryCost)} ${C}`)}

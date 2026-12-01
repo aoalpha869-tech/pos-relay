@@ -1127,8 +1127,8 @@ const DASH_FORCE_MIN_MS = parseInt(process.env.DASH_FORCE_MIN_MS, 10) || 20000; 
 const DASH_PROBE_MS     = parseInt(process.env.DASH_PROBE_MS, 10)     || 8000;     // مهلة اختبار دعم المزامنة الأصلية
 const DASH_PAGE_ROWS    = parseInt(process.env.DASH_PAGE_ROWS, 10)    || 2000;     // صفوف كل صفحة
 const DASH_COMPACT_MIN  = parseInt(process.env.DASH_COMPACT_BYTES, 10) || 16 * 1024 * 1024; // حد ضغط السجل (يُعاد بناؤه من الصفر)
-const DASH_TABLES = ['products', 'customers', 'sales', 'purchases', 'expenses', 'stockLosses'];
-const DASH_SETTINGS = ['currency', 'cash_drawer', 'cash_history'];
+const DASH_TABLES = ['products', 'customers', 'suppliers', 'sales', 'purchases', 'expenses', 'stockLosses', 'reservations', 'saleReturns'];
+const DASH_SETTINGS = ['currency', 'cash_drawer', 'cash_history', 'store_settings', 'barcode_sale_returns'];
 
 const gzipAsync   = (buf, level) => new Promise((resolve, reject) => zlib.gzip(buf, { level: level || 6 }, (e, b) => e ? reject(e) : resolve(b)));
 const gunzipAsync = (buf) => new Promise((resolve, reject) => zlib.gunzip(buf, (e, b) => e ? reject(e) : resolve(b)));
@@ -1187,7 +1187,7 @@ function _fnv64(str) {
 }
 const rowHash = (row) => _fnv64(_canonStr(row));
 
-const DASH_SYNC_VER = '20261129-r2';
+const DASH_SYNC_VER = '20261201-r3';
 const RECON_BUCKET_SIZE = 200;
 function _bucketOfId(id) {
   const n = Math.trunc(Math.abs(Number(id)));
