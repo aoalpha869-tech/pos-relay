@@ -653,6 +653,8 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   let _rptChartGran = 'daily';
   let _urgentActiveTab = null;
   let _urgentPage = 1;
+  let _urgentMode = 'auto'; // 'auto' | 'demand' | 'stock'
+  let _urgentDays = null;   // null = auto (7 for demand, 21 for stock)
   let _deadPage = 1;
   let _deadPageSize = 50;
   let _invFilter = 'all';
@@ -982,12 +984,22 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     });
     return map;
   }
-  function computePurchaseSuggestions({ targetDays = 21, safetyBuffer = 1.10, minSampleSize = 5 } = {}) {
+  function _isDemandOnlyUrgent() {
+    if (_urgentMode === 'demand') return true;
+    if (_urgentMode === 'stock') return false;
+    return !!_data?.allowNegativeStock;
+  }
+  function _effectiveUrgentDays(isDemand) {
+    return _urgentDays || (isDemand ? 7 : 21);
+  }
+  function computePurchaseSuggestions({ targetDays, safetyBuffer = 1.10, minSampleSize = 5, demandOnly } = {}) {
+    const isDemand = demandOnly !== undefined ? !!demandOnly : _isDemandOnlyUrgent();
+    const days = targetDays || _effectiveUrgentDays(isDemand);
     const realSales = (_data?.sales || []).filter(s => !s.isInitialDebt && s.date);
-    if (!realSales.length) return { urgent: [], sufficient: [] };
+    if (!realSales.length) return { urgent: [], sufficient: [], isDemand, targetDays: days, outlierCount: 0 };
     const pMaps = _productMaps();
     const dates = realSales.map(s => localDateStr(s.date)).filter(Boolean).sort();
-    if (!dates.length) return { urgent: [], sufficient: [] };
+    if (!dates.length) return { urgent: [], sufficient: [], isDemand, targetDays: days, outlierCount: 0 };
     const minDate = new Date(dates[0] + 'T00:00:00');
     const maxDate = new Date(dates[dates.length - 1] + 'T00:00:00');
     const totalDays = Math.max(1, Math.round((maxDate - minDate) / 86400000) + 1);
@@ -995,14 +1007,23 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     cutoff30.setDate(cutoff30.getDate() - 30);
     const cutoff30Str = _fmtDateStr(cutoff30);
 
-    const soldTotal = {}, soldRecent = {};
+    // تجاهل الكميات الشاذة في الفواتير القديمة (مثل مسح باركود بالخطأ في خانة الكمية)
+    const MAX_REASONABLE_QTY = 10000;
+    const soldTotal = {}, soldRecent = {}, outlierProducts = new Set();
+    let outlierCount = 0;
     realSales.forEach(sale => {
       const sd = localDateStr(sale.date);
       (sale.items || []).forEach(item => {
         if (!_dashIsRealItem(item)) return;
         const p = _findProductAny(item, pMaps);
         if (!p) return;
-        const qty = item.qty || item.weight || 1;
+        const qty = Number(item.qty || item.weight || 1);
+        if (!isFinite(qty) || qty <= 0) return;
+        if (qty >= MAX_REASONABLE_QTY) {
+          outlierProducts.add(p.id);
+          outlierCount++;
+          return;
+        }
         soldTotal[p.id] = (soldTotal[p.id] || 0) + qty;
         if (sd >= cutoff30Str) soldRecent[p.id] = (soldRecent[p.id] || 0) + qty;
       });
@@ -1016,9 +1037,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       const shortVelocity = (soldRecent[p.id] || 0) / 30;
       const velocity = shortVelocity * 0.65 + longVelocity * 0.35;
       const stock = p.stock || 0, minStock = p.minStock || 5;
-      const daysLeft = velocity > 0 ? stock / velocity : Infinity;
-      const needsOrder = stock <= minStock || daysLeft <= targetDays;
-      const suggestedQty = Math.max(0, Math.ceil(velocity * targetDays * safetyBuffer - stock));
+      const recentlyActive = (soldRecent[p.id] || 0) > 0;
       const margin = p.price > 0 ? Number((((p.price - (p.costPrice || 0)) / p.price) * 100).toFixed(1)) : null;
       const impactScore = velocity * (p.price || 0);
       let trend = 'stable';
@@ -1026,27 +1045,49 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         if (shortVelocity >= longVelocity * 1.3) trend = 'up';
         else if (shortVelocity <= longVelocity * 0.7) trend = 'down';
       }
-      const entry = {
-        id: p.id, name: p.name, category: p.category || 'عام',
-        dailyVelocity: Number(velocity.toFixed(2)), stock, minStock,
-        daysLeft: isFinite(daysLeft) ? Math.round(daysLeft) : null,
-        suggestedQty, impactScore, trend, margin,
-        lowConfidence: totalSold < minSampleSize,
-        recentlyActive: (soldRecent[p.id] || 0) > 0,
-      };
-      if (needsOrder && suggestedQty > 0) {
-        const urgency = (stock <= 0 && !entry.recentlyActive) ? 'watch'
-          : stock <= 0 ? 'critical'
-          : daysLeft <= 3 ? 'high' : daysLeft <= 7 ? 'medium' : 'low';
-        urgent.push({ ...entry, urgency });
+      const hasOutlier = outlierProducts.has(p.id);
+
+      if (isDemand) {
+        const suggestedQty = Math.max(0, Math.ceil(velocity * days * safetyBuffer));
+        const entry = {
+          id: p.id, name: p.name, category: p.category || 'عام',
+          dailyVelocity: Number(velocity.toFixed(2)), stock, minStock,
+          daysLeft: null, suggestedQty, impactScore, trend, margin,
+          lowConfidence: totalSold < minSampleSize,
+          recentlyActive, hasOutlier,
+        };
+        if (recentlyActive && suggestedQty > 0) {
+          const urgency = velocity >= 3 ? 'critical' : velocity >= 1 ? 'high' : 'low';
+          urgent.push({ ...entry, urgency });
+        } else {
+          sufficient.push({ ...entry, urgency: 'watch' });
+        }
       } else {
-        sufficient.push({ ...entry, urgency: 'ok' });
+        const daysLeft = velocity > 0 ? stock / velocity : Infinity;
+        const needsOrder = stock <= minStock || daysLeft <= days;
+        const suggestedQty = Math.max(0, Math.ceil(velocity * days * safetyBuffer - stock));
+        const entry = {
+          id: p.id, name: p.name, category: p.category || 'عام',
+          dailyVelocity: Number(velocity.toFixed(2)), stock, minStock,
+          daysLeft: isFinite(daysLeft) ? Math.round(daysLeft) : null,
+          suggestedQty, impactScore, trend, margin,
+          lowConfidence: totalSold < minSampleSize,
+          recentlyActive, hasOutlier,
+        };
+        if (needsOrder && suggestedQty > 0) {
+          const urgency = (stock <= 0 && !entry.recentlyActive) ? 'watch'
+            : stock <= 0 ? 'critical'
+            : daysLeft <= 3 ? 'high' : daysLeft <= 7 ? 'medium' : 'low';
+          urgent.push({ ...entry, urgency });
+        } else {
+          sufficient.push({ ...entry, urgency: 'ok' });
+        }
       }
     });
     const order = { critical: 0, high: 1, medium: 2, low: 3, watch: 4 };
     urgent.sort((a, b) => order[a.urgency] - order[b.urgency] || b.impactScore - a.impactScore);
     sufficient.sort((a, b) => b.impactScore - a.impactScore);
-    return { urgent, sufficient };
+    return { urgent, sufficient, isDemand, targetDays: days, outlierCount };
   }
 
   // ── navigation ───────────────────────────────────────────────────────────
@@ -1331,6 +1372,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
 
     let profitEstimate = raw.profitEstimate;
     let profitEstimateManual = raw.profitEstimateManual;
+    let allowNegativeStock = !!raw.allowNegativeStock;
     try {
       const ssRaw = (settingsObj && settingsObj.store_settings) || raw.store_settings || raw.storeSettings;
       const ss = typeof ssRaw === 'string' ? JSON.parse(ssRaw) : ssRaw;
@@ -1338,6 +1380,9 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         if (!profitEstimate && ss.profitEstimate) profitEstimate = ss.profitEstimate;
         if (profitEstimateManual === undefined && ss.profitEstimateManual !== undefined) {
           profitEstimateManual = !!ss.profitEstimateManual;
+        }
+        if (ss.allowNegativeStock !== undefined) {
+          allowNegativeStock = !!ss.allowNegativeStock;
         }
       }
     } catch (_) {}
@@ -1355,6 +1400,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       saleReturns: retList,
       profitEstimate,
       profitEstimateManual,
+      allowNegativeStock,
       cash_drawer: raw.cash_drawer || (settingsObj && settingsObj.cash_drawer) || '0',
       cash_history: raw.cash_history || (settingsObj && settingsObj.cash_history) || '[]',
       low_stock: Array.isArray(raw.low_stock) ? raw.low_stock : products
@@ -2015,6 +2061,24 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     if (body && _lastRptCtx && _reportTab === 'urgent') body.innerHTML = _buildUrgentTabHtml(_lastRptCtx);
   };
 
+  window.setUrgentMode = (mode) => {
+    _urgentMode = mode || 'auto';
+    _urgentActiveTab = null;
+    _urgentPage = 1;
+    if (_lastRptCtx) _lastRptCtx.suggestions = computePurchaseSuggestions();
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'urgent') body.innerHTML = _buildUrgentTabHtml(_lastRptCtx);
+  };
+
+  window.setUrgentDays = (d) => {
+    const n = parseInt(d, 10);
+    _urgentDays = n > 0 ? n : null;
+    _urgentPage = 1;
+    if (_lastRptCtx) _lastRptCtx.suggestions = computePurchaseSuggestions();
+    const body = document.getElementById('rptTabBody');
+    if (body && _lastRptCtx && _reportTab === 'urgent') body.innerHTML = _buildUrgentTabHtml(_lastRptCtx);
+  };
+
   window.goDeadPage = (p) => {
     _deadPage = Math.max(1, p);
     const body = document.getElementById('rptTabBody');
@@ -2603,11 +2667,41 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
 
   function _buildUrgentTabHtml(ctx) {
     const { suggestions } = ctx;
+    const isDemand = !!suggestions.isDemand;
+    const targetDays = suggestions.targetDays || (isDemand ? 7 : 21);
     const critList  = suggestions.urgent.filter(s => s.urgency === 'critical');
     const highList  = suggestions.urgent.filter(s => s.urgency === 'high');
     const otherList = suggestions.urgent.filter(s => s.urgency !== 'critical' && s.urgency !== 'high');
     const suffList  = suggestions.sufficient;
-    const cards = [
+
+    const modeOpts = [
+      ['auto',   `تلقائي (${_data?.allowNegativeStock ? 'حسب المبيعات فقط' : 'حسب المخزون'})`],
+      ['demand', 'حسب المبيعات فقط (تجاهل السالب)'],
+      ['stock',  'حسب المخزون والمبيعات'],
+    ].map(([v, lbl]) => `<option value="${v}"${_urgentMode === v ? ' selected' : ''}>${lbl}</option>`).join('');
+    const daysOpts = [3, 7, 14, 21, 30].map(d =>
+      `<option value="${d}"${targetDays === d ? ' selected' : ''}>${d} يوم</option>`
+    ).join('');
+    const controlsHtml = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:12px">
+      <label style="display:flex;align-items:center;gap:6px;font-weight:700;color:#334155">
+        <span>طريقة الحساب:</span>
+        <select class="est-select" onchange="setUrgentMode(this.value)">${modeOpts}</select>
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;font-weight:700;color:#334155;margin-inline-start:auto">
+        <span>تغطية لـ:</span>
+        <select class="est-select" onchange="setUrgentDays(this.value)">${daysOpts}</select>
+      </label>
+    </div>`;
+    const modeBanner = isDemand
+      ? `<div class="rpt-banner info" style="margin-bottom:10px">ℹ️ وضع تقدير الطلب: تم تجاهل المخزون السالب وحساب الاقتراح بناءً على سرعة البيع لتغطية <strong>${targetDays} يوم</strong>.${suggestions.outlierCount > 0 ? ` (تم استبعاد ${suggestions.outlierCount} سطر فاتورة بكمية شاذة)` : ''}</div>`
+      : (suggestions.outlierCount > 0 ? `<div class="rpt-banner info" style="margin-bottom:10px">ℹ️ تم استبعاد <strong>${suggestions.outlierCount}</strong> سطر فاتورة بكمية شاذة (≥ 10,000) لحماية دقة المتوسط اليومي.</div>` : '');
+
+    const cards = isDemand ? [
+      { id: 'critical',   lbl: 'طلب مرتفع جداً', count: critList.length,  col: '#dc2626', bg: '#fee2e2' },
+      { id: 'high',       lbl: 'طلب متوسط',     count: highList.length,  col: '#ea580c', bg: '#ffedd5' },
+      { id: 'other',      lbl: 'طلب خفيف',      count: otherList.length, col: '#d97706', bg: '#fef3c7' },
+      { id: 'sufficient', lbl: 'خامل (30ي)',    count: suffList.length,  col: '#64748b', bg: '#f1f5f9' },
+    ] : [
       { id: 'critical',   lbl: 'نفد المخزون', count: critList.length,  col: '#dc2626', bg: '#fee2e2' },
       { id: 'high',       lbl: 'شراء عاجل',   count: highList.length,  col: '#ea580c', bg: '#ffedd5' },
       { id: 'other',      lbl: 'ينفد قريباً', count: otherList.length, col: '#d97706', bg: '#fef3c7' },
@@ -2616,7 +2710,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     if (_urgentActiveTab === null) {
       _urgentActiveTab = critList.length ? 'critical' : highList.length ? 'high' : otherList.length ? 'other' : 'sufficient';
     }
-    const cardsHtml = `<div class="rpt-urgent-grid">${cards.map(c => {
+    const cardsHtml = controlsHtml + modeBanner + `<div class="rpt-urgent-grid">${cards.map(c => {
       const active = _urgentActiveTab === c.id;
       return `<div class="urgent-card ${active ? 'active' : ''}" onclick="toggleUrgentTab('${c.id}')" style="background:${c.bg};${active ? `border-color:${c.col}` : ''}">
         <div style="font-size:20px;font-weight:900;color:${c.col}">${c.count}</div>
@@ -2633,7 +2727,12 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const pages = Math.max(1, Math.ceil(list.length / pageSize));
     if (_urgentPage > pages) _urgentPage = pages;
     const shown = list.slice((_urgentPage - 1) * pageSize, _urgentPage * pageSize);
-    const uBadge = u => ({
+    const uBadge = u => isDemand ? ({
+      critical: ['سريع جداً', '#dc2626', '#fee2e2'],
+      high:     ['متوسط', '#ea580c', '#ffedd5'],
+      low:      ['خفيف', '#ca8a04', '#fef9c3'],
+      watch:    ['خامل', '#64748b', '#f1f5f9']
+    }[u] || ['خفيف', '#ca8a04', '#fef9c3']) : ({
       critical: ['نفد', '#dc2626', '#fee2e2'],
       high:     ['عاجل', '#ea580c', '#ffedd5'],
       medium:   ['متوسط', '#ca8a04', '#fef9c3'],
@@ -2643,14 +2742,15 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const rows = shown.map(s => {
       const [ul, uc, ubg] = uBadge(s.urgency);
       const tIco = s.trend === 'up' ? '📈' : s.trend === 'down' ? '📉' : '';
+      const flags = `${s.lowConfidence ? ' <span title="عينة صغيرة">⚠</span>' : ''}${s.hasOutlier ? ' <span title="تم تجاهل كمية شاذة في فاتورة قديمة">🧹</span>' : ''}`;
       return `<tr>
         ${showSugg ? `<td><span class="badge" style="background:${ubg};color:${uc}">${ul}</span></td>` : ''}
-        <td style="font-weight:700;color:#1e3a8a">${esc(s.name)}${s.lowConfidence ? ' <span title="عينة صغيرة">⚠</span>' : ''}</td>
+        <td style="font-weight:700;color:#1e3a8a">${esc(s.name)}${flags}</td>
         <td style="color:var(--text-2)">${esc(s.category)}</td>
         <td style="text-align:center">${s.dailyVelocity} ${tIco}</td>
-        <td style="text-align:center;font-weight:800;color:${showSugg ? (s.stock <= 0 ? '#dc2626' : '#ea580c') : '#15803d'}">${s.stock}</td>
+        ${isDemand ? '' : `<td style="text-align:center;font-weight:800;color:${showSugg ? (s.stock <= 0 ? '#dc2626' : '#ea580c') : '#15803d'}">${s.stock}</td>`}
         <td style="text-align:center">${s.margin !== null ? s.margin + '%' : '—'}</td>
-        <td style="text-align:center">${s.daysLeft !== null ? s.daysLeft + ' ي' : '—'}</td>
+        ${isDemand ? '' : `<td style="text-align:center">${s.daysLeft !== null ? s.daysLeft + ' ي' : '—'}</td>`}
         ${showSugg ? `<td style="text-align:center;font-weight:800;color:#15803d">+${s.suggestedQty}</td>` : ''}
       </tr>`;
     }).join('');
@@ -2660,7 +2760,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       <button class="pager-btn" ${_urgentPage >= pages ? 'disabled' : ''} onclick="goUrgentPage(${_urgentPage + 1})">التالي</button>
     </div>` : '';
     return cardsHtml + `<div class="tbl-wrap"><table class="rpt-tbl">
-      <thead><tr>${showSugg ? '<th>الحالة</th>' : ''}<th>المنتج</th><th>الفئة</th><th style="text-align:center">مبيع يومي</th><th style="text-align:center">المتوفر</th><th style="text-align:center">الهامش</th><th style="text-align:center">متبقي</th>${showSugg ? '<th style="text-align:center">اقتراح</th>' : ''}</tr></thead>
+      <thead><tr>${showSugg ? '<th>الحالة</th>' : ''}<th>المنتج</th><th>الفئة</th><th style="text-align:center">مبيع يومي</th>${isDemand ? '' : '<th style="text-align:center">المتوفر</th>'}<th style="text-align:center">الهامش</th>${isDemand ? '' : '<th style="text-align:center">متبقي</th>'}${showSugg ? `<th style="text-align:center">اقتراح (${targetDays}ي)</th>` : ''}</tr></thead>
       <tbody>${rows}</tbody>
     </table></div>` + pager;
   }
