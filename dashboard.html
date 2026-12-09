@@ -987,7 +987,15 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   function _isDemandOnlyUrgent() {
     if (_urgentMode === 'demand') return true;
     if (_urgentMode === 'stock') return false;
-    return !!_data?.allowNegativeStock;
+    if (!_data?.allowNegativeStock) return false;
+    const prods = _data?.products || [];
+    let neg = 0, pos = 0;
+    for (let i = 0; i < prods.length; i++) {
+      const st = prods[i].stock || 0;
+      if (st < 0) neg++;
+      else if (st > 0) pos++;
+    }
+    return neg > 0 && neg >= pos;
   }
   function _effectiveUrgentDays(isDemand) {
     return _urgentDays || (isDemand ? 7 : 21);
@@ -1030,11 +1038,12 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     });
 
     const urgent = [], sufficient = [];
+    const recentSpan = Math.min(30, totalDays);
     (_data?.products || []).forEach(p => {
       const totalSold = soldTotal[p.id] || 0;
       if (totalSold <= 0) return;
       const longVelocity  = totalSold / totalDays;
-      const shortVelocity = (soldRecent[p.id] || 0) / 30;
+      const shortVelocity = (soldRecent[p.id] || 0) / recentSpan;
       const velocity = shortVelocity * 0.65 + longVelocity * 0.35;
       const stock = p.stock || 0, minStock = p.minStock || 5;
       const recentlyActive = (soldRecent[p.id] || 0) > 0;
@@ -1307,25 +1316,58 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     });
   }
 
+  const SYNC_LOG_KEY = 'vendix_sync_log_' + roomId;
+  function _logSyncEvent(kind, extra) {
+    try {
+      const arr = JSON.parse(localStorage.getItem(SYNC_LOG_KEY) || '[]');
+      arr.unshift(Object.assign({
+        t: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        kind,
+        seq: _meta.seq || 0,
+        epoch: (_meta.epoch || '').slice(0, 6),
+      }, extra || {}));
+      if (arr.length > 30) arr.length = 30;
+      localStorage.setItem(SYNC_LOG_KEY, JSON.stringify(arr));
+    } catch (_) {}
+  }
+  window.showSyncLog = () => {
+    try {
+      const arr = JSON.parse(localStorage.getItem(SYNC_LOG_KEY) || '[]');
+      if (!arr.length) { alert('لا توجد أحداث مزامنة مسجلة بعد.'); return; }
+      const txt = arr.map((e, i) =>
+        `${i + 1}. [${e.t}] ${e.kind} (seq:${e.seq}, ep:${e.epoch || '-'})` +
+        (e.reason ? ` — ${e.reason}` : '') +
+        (e.granted !== undefined ? ` — granted:${e.granted}` : '') +
+        (e.pages ? ` — pages:${e.pages}` : '')
+      ).join('\n');
+      alert('سجل تشخيص المزامنة (آخر 30 حدثاً):\n\n' + txt);
+    } catch (_) {}
+  };
+
   // يقرأ النسخة المخزّنة على الجهاز. يعيد true إن كانت كاملة وجاهزة للعرض
   async function loadFromCache() {
     _idb = await idbOpen();
-    if (!_idb) return false;
+    if (!_idb) { _logSyncEvent('cache_miss', { reason: 'no_idb' }); return false; }
     const st = await idbGetMeta('state');
-    if (!st || !st.epoch) return false;
+    if (!st || !st.epoch) { _logSyncEvent('cache_miss', { reason: !st ? 'empty_state' : 'no_epoch' }); return false; }
     const all = await Promise.all(SYNC_TABLES.map(idbGetAll));
     SYNC_TABLES.forEach((t, i) => all[i].forEach(r => _mem[t].set(r.id, r)));
     _settings = (await idbGetMeta('settings')) || {};
     _meta = Object.assign(_meta, st);
     if ((st.v || 1) < 2) { _meta.epoch = '__v2__'; _meta.seq = 0; }
     _meta.v = 2;
+    if (_meta.partial) _logSyncEvent('cache_miss', { reason: 'partial_sync' });
+    else _logSyncEvent('cache_hit');
     return !_meta.partial; // مزامنة أولى لم تكتمل → لا نعرض بيانات ناقصة
   }
 
   // يطبّق دفعة فروقات على الذاكرة ثم يحفظها. يعيد true إن تغيّر شيء
   async function applyDelta(d) {
     let changed = !!d.reset;
-    if (d.reset) { SYNC_TABLES.forEach(t => _mem[t].clear()); _settings = {}; }
+    if (d.reset) {
+      _logSyncEvent('delta_reset', { reason: 'server_reset_flag', pages: d.max || 0 });
+      SYNC_TABLES.forEach(t => _mem[t].clear()); _settings = {};
+    }
     SYNC_TABLES.forEach(t => {
       const up = (d.upserts && d.upserts[t]) || [];
       const del = (d.deletes && d.deletes[t]) || [];
@@ -1602,6 +1644,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       if (res.status === 503) { const e = new Error('offline'); e.kind = 'offline'; throw e; }
       if (res.status === 202) { const e = new Error('pending'); e.kind = 'pending'; throw e; }
       if (res.status === 504) { const e = new Error('timeout'); e.kind = 'timeout'; throw e; }
+      if (res.status === 404 || res.status === 501) { const e = new Error('unsupported'); e.kind = 'unsupported'; throw e; }
       if (res.status === 401) { const e = new Error('رابط اللوحة غير صالح أو تغيّر — افتحه من جديد من البرنامج'); e.kind = 'auth'; throw e; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const d = await res.json();
@@ -1616,8 +1659,12 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         } catch (_) {}
       }
       if (d.epochMismatch) {
+        _logSyncEvent('epoch_mismatch', { reason: d.epoch ? ('new:' + String(d.epoch).slice(0, 6)) : '' });
         const recChanged = await reconcileWithServer();
-        if (recChanged !== null) return recChanged;
+        if (recChanged !== null) {
+          _logSyncEvent('reconcile_done', { reason: recChanged ? 'updated' : 'no_diff' });
+          return recChanged;
+        }
         throw new Error('تعذّرت مطابقة البيانات — أعد المحاولة');
       }
       if (typeof d.seq !== 'number' || typeof d.epoch !== 'string') throw new Error('رد غير متوقع من البرنامج');
@@ -1645,12 +1692,14 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       if (_lastOnline) setConn('connected', '✅ ' + nowTime());
       else setConn('error', '📴 المحل غير متصل · بيانات من ' + fmtSyncTime(_meta.lastSync));
     } catch (e) {
-      // برنامج المحل قديم (لا يعرف طلب المزامنة) ولم ننجح معه مرة من قبل → نعود للتحميل الكامل القديم
-      if (e.kind === 'timeout' && !_meta.deltaOk) {
+      // لا نسقط للنمط القديم عند timeout (قد يكون مجرد بطء مؤقت)؛ فقط إذا كان المسار غير مدعوم صراحةً
+      if (e.kind === 'unsupported' && !_meta.deltaOk) {
+        _logSyncEvent('legacy_fallback', { reason: e.kind });
         _legacy = true; _syncing = false;
         btn.classList.remove('loading'); btn.disabled = false;
         return loadLegacy(true);
       }
+      if (e.kind === 'timeout') _logSyncEvent('sync_timeout', { reason: 'retry_delta' });
       const retryIn = RETRY_DELAYS[Math.min(_retryCount, RETRY_DELAYS.length - 1)];
       const last = _meta.lastSync ? ' · آخر تحديث ' + fmtSyncTime(_meta.lastSync) : '';
       if (e.kind === 'pending') {
@@ -2675,7 +2724,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const suffList  = suggestions.sufficient;
 
     const modeOpts = [
-      ['auto',   `تلقائي (${_data?.allowNegativeStock ? 'حسب المبيعات فقط' : 'حسب المخزون'})`],
+      ['auto',   `تلقائي (${isDemand ? 'حسب المبيعات فقط' : 'حسب المخزون'})`],
       ['demand', 'حسب المبيعات فقط (تجاهل السالب)'],
       ['stock',  'حسب المخزون والمبيعات'],
     ].map(([v, lbl]) => `<option value="${v}"${_urgentMode === v ? ' selected' : ''}>${lbl}</option>`).join('');
@@ -3110,7 +3159,15 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   }
 
   // ── start ─────────────────────────────────────────────────────────────────
-  // 1) اعرض النسخة المخزّنة على الجهاز فوراً (إن وُجدت) 2) ثم زامن في الخلفية بالفروقات فقط
+  // 1) حماية IndexedDB من المسح التلقائي على المتصفحات (خاصة أندرويد)
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().then(granted => {
+        _logSyncEvent('storage_persist', { granted: !!granted });
+      }).catch(() => {});
+    }
+  } catch (_) {}
+  // 2) اعرض النسخة المخزّنة على الجهاز فوراً (إن وُجدت) ثم زامن في الخلفية بالفروقات فقط
   (async () => {
     try {
       if (await loadFromCache()) {
@@ -3119,6 +3176,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
       }
     } catch (e) { /* نتجاهل: نكمل بالتحميل العادي */ }
     loadAll();
+    try { if (new URLSearchParams(location.search).get('synclog') === '1') showSyncLog(); } catch (_) {}
   })();
   // مزامنة كل دقيقة والصفحة ظاهرة فقط (الفروقات صغيرة جداً) — وفور العودة إلى الصفحة
   setInterval(() => { if (!_retryTimer && !document.hidden) loadAll(); }, 60000);
