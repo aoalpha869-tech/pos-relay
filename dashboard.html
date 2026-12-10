@@ -1258,6 +1258,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   let _idb = null;
   let _legacy = false;   // POS قديم لا يدعم /api/dashboard-delta
   let _syncing = false;
+  let _cacheReady = false;
 
   function idbOpen() {
     return new Promise(resolve => {
@@ -1678,6 +1679,7 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   }
 
   window.loadAll = async (isRetry, force) => {
+    if (!_cacheReady) return;
     if (_legacy) return loadLegacy(isRetry);
     if (_syncing) return;
     _syncing = true;
@@ -3174,13 +3176,17 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
         buildData(); renderAll();
         setConn('connecting', '📦 بيانات مخزّنة · آخر تحديث ' + fmtSyncTime(_meta.lastSync));
       }
-    } catch (e) { /* نتجاهل: نكمل بالتحميل العادي */ }
+    } catch (e) {
+      _logSyncEvent('cache_error', { reason: (e && e.message) || 'unknown' });
+    } finally {
+      _cacheReady = true;
+    }
     loadAll();
     try { if (new URLSearchParams(location.search).get('synclog') === '1') showSyncLog(); } catch (_) {}
   })();
   // مزامنة كل دقيقة والصفحة ظاهرة فقط (الفروقات صغيرة جداً) — وفور العودة إلى الصفحة
-  setInterval(() => { if (!_retryTimer && !document.hidden) loadAll(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !_retryTimer) loadAll(); });
+  setInterval(() => { if (_cacheReady && !_retryTimer && !document.hidden) loadAll(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (_cacheReady && !document.hidden && !_retryTimer) loadAll(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') window.closeSaleDetail(); });
 })();
 </script>
