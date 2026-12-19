@@ -548,12 +548,35 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     <div class="skeleton skel-stat"></div><div class="skeleton skel-stat"></div>
     <div class="skeleton skel-stat"></div><div class="skeleton skel-stat"></div>
   </div>
-  <div class="section-title">🔴 منتجات بحاجة تزويد</div>
+  <div class="section-title">🔎 البحث والتصفية</div>
+  <div class="card" style="padding:12px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px">
+    <input type="search" id="inv-search" class="est-select" style="width:100%;padding:9px 12px" placeholder="🔍 بحث باسم المنتج، الباركود، أو الفئة..." oninput="onInvSearch(this.value)">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <select id="inv-category" class="est-select" style="flex:1;min-width:130px" onchange="onInvCategory(this.value)">
+        <option value="all">كل الفئات</option>
+      </select>
+      <select id="inv-sort" class="est-select" style="flex:1;min-width:140px" onchange="onInvSort(this.value)">
+        <option value="status">الترتيب: الحرج أولاً</option>
+        <option value="qty_asc">الكمية: الأقل أولاً</option>
+        <option value="qty_desc">الكمية: الأعلى أولاً</option>
+        <option value="val_desc">القيمة: الأعلى أولاً</option>
+        <option value="name">الاسم: أ - ي</option>
+      </select>
+      <select id="inv-pagesize" class="est-select" style="min-width:95px" onchange="onInvPageSize(this.value)">
+        <option value="50">50 / صفحة</option>
+        <option value="100">100 / صفحة</option>
+        <option value="200">200 / صفحة</option>
+      </select>
+    </div>
+  </div>
+  <div class="section-title">🔴 حالة المخزون</div>
   <div class="filter-bar">
     <button class="filter-btn active" onclick="filterInventory('all',this)">الكل</button>
     <button class="filter-btn" onclick="filterInventory('critical',this)">نفد 🔴</button>
+    <button class="filter-btn" onclick="filterInventory('negative',this)">سالب ⚠️</button>
     <button class="filter-btn" onclick="filterInventory('warn',this)">منخفض 🟡</button>
     <button class="filter-btn" onclick="filterInventory('ok',this)">جيد ✅</button>
+    <button class="filter-btn" onclick="filterInventory('nocost',this)">بدون تكلفة ❓</button>
   </div>
   <div id="inv-list"><div class="skeleton skel-card"></div></div>
 </div>
@@ -658,6 +681,12 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   let _deadPage = 1;
   let _deadPageSize = 50;
   let _invFilter = 'all';
+  let _invSearch = '';
+  let _invCategory = 'all';
+  let _invSort = 'status';
+  let _invPage = 1;
+  let _invPageSize = 50;
+  let _invSearchTimer = null;
   let _debtFilter = 'all';
 
   function fmtDec(n, d = 1) {
@@ -1805,8 +1834,8 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     const revM = statsM.revenue;
     const proM = statsM.profit;
     const sales = statsD.count;
-    const marginD = revD > 0 ? ((proD/revD)*100).toFixed(1) : '0.0';
-    const marginM = revM > 0 ? ((proM/revM)*100).toFixed(1) : '0.0';
+    const marginD = statsD.netMargin !== null ? statsD.netMargin.toFixed(1) : '0.0';
+    const marginM = statsM.netMargin !== null ? statsM.netMargin.toFixed(1) : '0.0';
     const dayNum  = new Date().getDate();
     const daysInM = new Date(new Date().getFullYear(), new Date().getMonth()+1, 0).getDate();
     const monthPct = Math.round((dayNum/daysInM)*100);
@@ -1863,69 +1892,182 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // PAGE: المخزون
+  // PAGE: المخزون (مع ترقيم صفحات + بحث فوري + تصفية + ترتيب لتجنب التجمّد)
   // ══════════════════════════════════════════════════════════════════════════
   window.filterInventory = (f, btn) => {
     _invFilter = f;
+    _invPage = 1;
     document.querySelectorAll('#page-inventory .filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    if (btn) btn.classList.add('active');
     renderInventoryList();
+  };
+  window.onInvSearch = (val) => {
+    clearTimeout(_invSearchTimer);
+    _invSearchTimer = setTimeout(() => {
+      _invSearch = String(val || '').trim().toLowerCase();
+      _invPage = 1;
+      renderInventoryList();
+    }, 150);
+  };
+  window.onInvCategory = (val) => {
+    _invCategory = val || 'all';
+    _invPage = 1;
+    renderInventoryList();
+  };
+  window.onInvSort = (val) => {
+    _invSort = val || 'status';
+    _invPage = 1;
+    renderInventoryList();
+  };
+  window.onInvPageSize = (val) => {
+    _invPageSize = Math.max(20, Math.min(200, Number(val) || 50));
+    _invPage = 1;
+    renderInventoryList();
+  };
+  window.goInvPage = (p) => {
+    _invPage = Math.max(1, Number(p) || 1);
+    renderInventoryList();
+    const el = document.getElementById('inv-list');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   function renderInventory() {
     const products = _data.products || [];
     const C = cur();
     const total = products.length;
-    const criticalCount = products.filter(p => (p.stock||0) <= 0).length;
-    const warnCount = products.filter(p => (p.stock||0) > 0 && (p.stock||0) <= (p.minStock||5)).length;
-    const totalValue = products.reduce((s,p) => {
-      const stock = p.stock||0, cost = p.costPrice||0;
-      // نفس شرط التطبيق بالضبط (computeInventoryValueAndProfit): نتجاهل
-      // المخزون السالب/الصفري وتكلفة الشراء الفارغة حتى تطابق القيمة المعروضة
-      // في التطبيق تماماً بدل ما يُطرح المخزون السالب من المجموع.
-      return (stock > 0 && cost > 0) ? s + stock*cost : s;
-    }, 0);
+    let criticalCount = 0, negativeCount = 0, warnCount = 0, noCostCount = 0, totalValue = 0;
+    const catSet = new Set();
+
+    for (let i = 0; i < total; i++) {
+      const p = products[i];
+      const stock = p.stock || 0;
+      const cost = p.costPrice || 0;
+      const min = p.minStock || 5;
+      if (stock < 0) negativeCount++;
+      if (stock <= 0) criticalCount++;
+      else if (stock <= min) warnCount++;
+      if (!cost || cost <= 0) noCostCount++;
+      // نفس شرط التطبيق بالضبط (computeInventoryValueAndProfit)
+      if (stock > 0 && cost > 0) totalValue += stock * cost;
+      catSet.add((p.category || 'عام').trim() || 'عام');
+    }
     const okCount = total - criticalCount - warnCount;
 
+    const critSub = negativeCount > 0 ? `منها ${negativeCount} سالب` : (criticalCount > 0 ? 'عاجل' : '');
+    const totalSub = `${okCount} جيد` + (noCostCount > 0 ? ` · ${noCostCount} بدون تكلفة` : '');
     document.getElementById('inv-stats').innerHTML =
-      statCard('📦','blue','إجمالي المنتجات',`${total}`,`${okCount} بمخزون جيد`) +
+      statCard('📦','blue','إجمالي المنتجات',`${fmt(total)}`,totalSub) +
       statCard('💰','green','قيمة المخزون',`${fmt(totalValue)} ${C}`,'بسعر الشراء') +
-      statCard('🟡','yellow','منخفض المخزون',`${warnCount}`,warnCount > 0 ? 'يحتاج تزويد':'') +
-      statCard('🔴','red','نفد المخزون',`${criticalCount}`,criticalCount > 0 ? 'عاجل':'');
+      statCard('🟡','yellow','منخفض المخزون',`${fmt(warnCount)}`,warnCount > 0 ? 'يحتاج تزويد':'') +
+      statCard('🔴','red','نفد المخزون',`${fmt(criticalCount)}`,critSub);
+
+    // تعبئة قائمة الفئات مرة واحدة حسب البيانات الحالية
+    const catEl = document.getElementById('inv-category');
+    if (catEl) {
+      const cats = Array.from(catSet).sort((a, b) => a.localeCompare(b, 'ar'));
+      if (_invCategory !== 'all' && !catSet.has(_invCategory)) _invCategory = 'all';
+      catEl.innerHTML = `<option value="all">كل الفئات (${cats.length})</option>` +
+        cats.map(c => `<option value="${esc(c)}"${c === _invCategory ? ' selected' : ''}>${esc(c)}</option>`).join('');
+    }
+    const psEl = document.getElementById('inv-pagesize');
+    if (psEl) psEl.value = String(_invPageSize);
+    const sortEl = document.getElementById('inv-sort');
+    if (sortEl) sortEl.value = _invSort;
 
     renderInventoryList();
   }
 
   function renderInventoryList() {
     const products = _data.products || [];
-    let filtered = products;
-    if (_invFilter === 'critical') filtered = products.filter(p => (p.stock||0) <= 0);
-    else if (_invFilter === 'warn') filtered = products.filter(p => (p.stock||0) > 0 && (p.stock||0) <= (p.minStock||5));
-    else if (_invFilter === 'ok')   filtered = products.filter(p => (p.stock||0) > (p.minStock||5));
+    const C = cur();
+    const q = _invSearch;
+    const catFilter = _invCategory;
 
-    // sort: critical first, then warn, then ok
-    filtered = [...filtered].sort((a,b) => {
-      const lvl = p => (p.stock||0) <= 0 ? 0 : (p.stock||0) <= (p.minStock||5) ? 1 : 2;
-      return lvl(a) - lvl(b);
+    let filtered = products.filter(p => {
+      const qty = p.stock || 0;
+      const min = p.minStock || 5;
+      const cost = p.costPrice || 0;
+      if (_invFilter === 'critical' && qty > 0) return false;
+      if (_invFilter === 'negative' && qty >= 0) return false;
+      if (_invFilter === 'warn' && !(qty > 0 && qty <= min)) return false;
+      if (_invFilter === 'ok' && qty <= min) return false;
+      if (_invFilter === 'nocost' && cost > 0) return false;
+      if (catFilter !== 'all') {
+        const pc = (p.category || 'عام').trim() || 'عام';
+        if (pc !== catFilter) return false;
+      }
+      if (q) {
+        const hay = `${p.name || ''} ${p.barcode || ''} ${p.category || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
     });
 
+    if (_invSort === 'qty_asc') {
+      filtered.sort((a, b) => (a.stock || 0) - (b.stock || 0));
+    } else if (_invSort === 'qty_desc') {
+      filtered.sort((a, b) => (b.stock || 0) - (a.stock || 0));
+    } else if (_invSort === 'val_desc') {
+      const val = p => {
+        const s = p.stock || 0, c = p.costPrice || 0;
+        return (s > 0 && c > 0) ? s * c : 0;
+      };
+      filtered.sort((a, b) => val(b) - val(a));
+    } else if (_invSort === 'name') {
+      filtered.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+    } else {
+      const lvl = p => {
+        const q2 = p.stock || 0;
+        if (q2 < 0) return 0;
+        if (q2 === 0) return 1;
+        if (q2 <= (p.minStock || 5)) return 2;
+        return 3;
+      };
+      filtered.sort((a, b) => lvl(a) - lvl(b) || (a.stock || 0) - (b.stock || 0));
+    }
+
     if (filtered.length === 0) {
-      document.getElementById('inv-list').innerHTML = `<div class="card"><div class="empty-state"><div class="es-icon">✅</div><p>لا توجد منتجات في هذه الفئة</p></div></div>`;
+      document.getElementById('inv-list').innerHTML = `<div class="card"><div class="empty-state"><div class="es-icon">✅</div><p>لا توجد منتجات مطابقة للبحث أو التصفية</p></div></div>`;
       return;
     }
 
-    let html = `<div class="card"><div class="card-header"><h3>المنتجات (${filtered.length})</h3></div>`;
-    for (const p of filtered) {
+    const pages = Math.max(1, Math.ceil(filtered.length / _invPageSize));
+    if (_invPage > pages) _invPage = pages;
+    const startIdx = (_invPage - 1) * _invPageSize;
+    const endIdx = Math.min(filtered.length, startIdx + _invPageSize);
+    const slice = filtered.slice(startIdx, endIdx);
+
+    let html = `<div class="card">
+      <div class="card-header">
+        <h3>المنتجات (${fmt(filtered.length)})</h3>
+        <span class="badge badge-blue">عرض ${startIdx + 1}–${endIdx}</span>
+      </div>`;
+    for (const p of slice) {
       const qty = p.stock || 0;
       const min = p.minStock || 5;
+      const cost = p.costPrice || 0;
+      const price = p.price || 0;
       const cls = qty <= 0 ? 'critical' : qty <= min ? 'warn' : 'ok';
+      const costTxt = cost > 0
+        ? `شراء: ${fmt(cost)} ${C}`
+        : `<span style="color:#b91c1c;font-weight:700">بدون تكلفة</span>`;
+      const priceTxt = price > 0 ? ` · بيع: ${fmt(price)} ${C}` : '';
+      const catTxt = (p.category || 'عام').trim() || 'عام';
       html += `<div class="stock-row">
         <div class="stock-dot ${cls}"></div>
         <div class="stock-info">
           <div class="stock-name">${esc(p.name)}</div>
-          <div class="stock-min">الحد الأدنى: ${min} — باركود: ${p.barcode ? esc(p.barcode) : '—'}</div>
+          <div class="stock-min">${esc(catTxt)} · الحد الأدنى: ${min} · باركود: ${p.barcode ? esc(p.barcode) : '—'}</div>
+          <div class="stock-min">${costTxt}${priceTxt}</div>
         </div>
         <div class="stock-qty ${cls}">${qty}</div>
+      </div>`;
+    }
+    if (pages > 1) {
+      html += `<div class="pager-row">
+        <button class="pager-btn" ${_invPage <= 1 ? 'disabled' : ''} onclick="goInvPage(${_invPage - 1})">السابق</button>
+        <span>صفحة ${_invPage} من ${pages}</span>
+        <button class="pager-btn" ${_invPage >= pages ? 'disabled' : ''} onclick="goInvPage(${_invPage + 1})">التالي</button>
       </div>`;
     }
     html += `</div>`;
@@ -2818,11 +2960,19 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
 
   function _buildDeadTabHtml(ctx) {
     const { deadSorted, deadFrozen, C } = ctx;
-    if (!deadSorted.length) return '<div class="empty-state" style="padding:18px"><p>✓ لا يوجد مخزون راكد في هذه الفترة</p></div>';
+    const periodLbl = (_reportFrom || _reportTo)
+      ? `${_reportFrom || '...'} ← ${_reportTo || '...'}`
+      : ({ today:'اليوم', week:'هذا الأسبوع', month:'هذا الشهر', all:'كل الوقت' }[_reportPeriod] || 'هذا الشهر');
+    const isAll = (_reportPeriod === 'all' && !_reportFrom && !_reportTo);
+    const periodBar = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#fff8e1;border:1px solid #fde68a;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:12px;color:#78350f">
+      <span>📅 المحسوب حسب فترة: <strong>${esc(periodLbl)}</strong> (المنتجات التي لم تُبَع خلالها)</span>
+      ${!isAll ? `<button class="pager-btn" style="padding:4px 10px;font-size:11px" onclick="const b=document.querySelector('#page-reports .filter-btn[onclick*=\\'all\\']');setReportPeriod('all',b)">تحديد فترة الكل</button>` : ''}
+    </div>`;
+    if (!deadSorted.length) return periodBar + '<div class="empty-state" style="padding:18px"><p>✓ لا يوجد مخزون راكد في هذه الفترة</p></div>';
     const pages = Math.max(1, Math.ceil(deadSorted.length / _deadPageSize));
     if (_deadPage > pages) _deadPage = pages;
     const shown = deadSorted.slice((_deadPage - 1) * _deadPageSize, _deadPage * _deadPageSize);
-    const hdr = `<div style="background:#efebe9;border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+    const hdr = periodBar + `<div style="background:#efebe9;border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
       <div><div style="font-weight:900;color:#5d4037;font-size:18px">${deadSorted.length}</div><div style="font-size:11px;color:#6d4c41">منتج راكد</div></div>
       <div><div style="font-weight:900;color:#4e342e;font-size:16px">${fmt(deadFrozen)} ${C}</div><div style="font-size:11px;color:#6d4c41">رأس المال المجمّد</div></div>
       <div style="margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:12px">
@@ -2901,36 +3051,61 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
 
   function _buildSellerTabHtml(ctx) {
     const { stats, C } = ctx;
+    const estMode = stats.estMode;
     const sellersMap = {};
     stats.filtered.forEach(sale => {
       const name = (sale.seller || '').trim() || 'غير محدد';
-      if (!sellersMap[name]) sellersMap[name] = { seller: name, orders: 0, revenue: 0, profit: 0 };
+      if (!sellersMap[name]) {
+        sellersMap[name] = { seller: name, orders: 0, revenue: 0, profit: 0, realCost: 0, unknownLines: 0, isEstimated: false };
+      }
       sellersMap[name].orders += 1;
       sellersMap[name].revenue += sale.total || 0;
-      (sale.items || []).forEach(it => {
-        if (!_dashIsRealItem(it)) return;
-        sellersMap[name].profit += (_dashLineTotal(it) - _dashLineCost(it, stats.pMaps));
-      });
+      const b = _saleBreakdown(sale, stats.pMaps);
+      if (b) {
+        const netCost = Math.max(0, b.knownCost - b.returnedCost);
+        const knownProf = b.costedRev - netCost;
+        const estProf = estMode === 'none' ? 0 : estimateProfitOnRevenue(b.unknownRev);
+        const estCost = estMode === 'none' ? 0 : (b.unknownRev - estProf);
+        sellersMap[name].profit += (knownProf + estProf);
+        sellersMap[name].realCost += (netCost + estCost);
+        if (b.unknownLines > 0) {
+          sellersMap[name].unknownLines += b.unknownLines;
+          if (estMode !== 'none') sellersMap[name].isEstimated = true;
+        }
+      }
     });
     const list = Object.values(sellersMap).sort((a, b) => b.profit - a.profit);
     if (!list.length) {
       return '<div class="empty-state" style="padding:20px"><p>لا توجد مبيعات في هذه الفترة</p></div>';
     }
     const top = list[0];
+    const topPrefix = top.isEstimated ? '~ ' : '';
+    const topMargin = top.realCost > 0 ? ` · هامش ${((top.profit / top.realCost) * 100).toFixed(1)}%` : '';
+    const topNote = top.unknownLines > 0
+      ? (top.isEstimated
+          ? ` <span style="font-size:11px;color:#b45309">(تقديري · ${top.unknownLines} سطر بدون تكلفة)</span>`
+          : ` <span style="font-size:11px;color:#b45309">(المؤكد فقط · ${top.unknownLines} سطر بدون تكلفة)</span>`)
+      : '';
     const topCard = `<div style="background:#e8f5e9;border:1px solid #bbf7d0;border-radius:12px;padding:14px;margin-bottom:12px">
       <div style="font-weight:900;color:#1e3a8a;font-size:16px">🏆 ${esc(top.seller)}</div>
-      <div style="font-size:12px;color:#475569;margin-top:4px">${top.orders} فاتورة · المبيعات: ${fmt(top.revenue)} ${C}</div>
-      <div style="font-weight:800;color:#15803d;margin-top:6px;font-size:14px">${fmt(top.profit)} ${C} ربح</div>
+      <div style="font-size:12px;color:#475569;margin-top:4px">${top.orders} فاتورة · المبيعات: ${fmt(top.revenue)} ${C}${topMargin}</div>
+      <div style="font-weight:800;color:#15803d;margin-top:6px;font-size:14px">${topPrefix}${fmt(top.profit)} ${C} ربح${topNote}</div>
     </div>`;
     if (list.length <= 1) return topCard;
-    const rows = list.slice(1).map(s => `<tr>
+    const rows = list.slice(1).map(s => {
+      const m = s.realCost > 0 ? `${((s.profit / s.realCost) * 100).toFixed(1)}%` : '—';
+      const pfx = s.isEstimated ? '~ ' : '';
+      const unk = s.unknownLines > 0 ? ` <span style="font-size:10px;color:#b45309">(${s.unknownLines}؟)</span>` : '';
+      return `<tr>
       <td style="font-weight:700;color:#1e3a8a">${esc(s.seller)}</td>
       <td style="text-align:center">${s.orders}</td>
       <td style="font-weight:700;white-space:nowrap">${fmt(s.revenue)} ${C}</td>
-      <td style="font-weight:800;color:${s.profit >= 0 ? '#15803d' : '#b91c1c'};white-space:nowrap">${fmt(s.profit)} ${C}</td>
-    </tr>`).join('');
+      <td style="font-weight:800;color:${s.profit >= 0 ? '#15803d' : '#b91c1c'};white-space:nowrap">${pfx}${fmt(s.profit)} ${C}${unk}</td>
+      <td style="text-align:center">${m}</td>
+    </tr>`;
+    }).join('');
     return topCard + `<div class="tbl-wrap"><table class="rpt-tbl">
-      <thead><tr><th>البائع</th><th style="text-align:center">الفواتير</th><th>المبيعات</th><th>الربح</th></tr></thead>
+      <thead><tr><th>البائع</th><th style="text-align:center">الفواتير</th><th>المبيعات</th><th>الربح</th><th style="text-align:center">الهامش</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>`;
   }
@@ -3016,14 +3191,27 @@ table.rpt-tbl tfoot td { background: #f8fafc; font-weight: 800; padding: 9px 10p
     prodListAll.forEach(p => {
       if (!catMap[p.category]) catMap[p.category] = { category: p.category, revenue: 0, profit: 0 };
       catMap[p.category].revenue += p.revenue;
-      catMap[p.category].profit  += (p.revenue - p.cost);
+      catMap[p.category].profit  += p.profitKnown;
     });
     const catAgg = Object.values(catMap).sort((a, b) => b.revenue - a.revenue);
 
+    const soldIds = new Set();
+    const soldBarcodes = new Set();
     const soldNames = new Set();
-    stats.filtered.forEach(s => (s.items || []).forEach(it => { if (_dashIsRealItem(it)) soldNames.add(it.name); }));
+    stats.filtered.forEach(s => (s.items || []).forEach(it => {
+      if (!_dashIsRealItem(it)) return;
+      if (it.id != null) soldIds.add(String(it.id));
+      if (it.barcode) soldBarcodes.add(String(it.barcode).trim());
+      if (it.name) soldNames.add(it.name);
+    }));
     const deadSorted = (_data?.products || [])
-      .filter(p => !soldNames.has(p.name) && (p.stock || 0) > 0)
+      .filter(p => {
+        if ((p.stock || 0) <= 0) return false;
+        if (p.id != null && soldIds.has(String(p.id))) return false;
+        if (p.barcode && soldBarcodes.has(String(p.barcode).trim())) return false;
+        if (p.name && soldNames.has(p.name)) return false;
+        return true;
+      })
       .sort((a, b) => (b.stock || 0) * (b.costPrice || 0) - (a.stock || 0) * (a.costPrice || 0));
     const deadFrozen = deadSorted.reduce((s, p) => s + (p.stock || 0) * (p.costPrice || 0), 0);
     const suggestions = computePurchaseSuggestions();
